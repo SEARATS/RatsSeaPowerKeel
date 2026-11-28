@@ -1,5 +1,7 @@
 # Keel: building and layout
 
+How to test a change (offline checks, test VM, game run): [how-to-test.md](how-to-test.md).
+
 ```
 dotnet build src/SeaPowerKeel/SeaPowerKeel.csproj -c Release          # -p:Deploy=true copies it into StreamingAssets\SeaPowerKeel
 dotnet build src/SeaPowerKeel.Stub/SeaPowerKeel.Stub.csproj -c Release

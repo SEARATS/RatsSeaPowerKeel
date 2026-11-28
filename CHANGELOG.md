@@ -4,6 +4,7 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
 - **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
   - why: the old video showed the old name; Linux players had no video
 - **New name: just Keel** (Steam title *Keel - Sea Power Mod Loader*): shown as Keel in the game, the Mods list, the cards, the report, window titles and message boxes
