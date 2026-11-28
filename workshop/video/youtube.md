@@ -69,7 +69,19 @@
 
 ## 6. keel-install-byhand.mp4
 
-- Not uploaded yet (waits for his check, 2026-11-28)
+- Live: https://youtu.be/zgh4juVfNAw · thumbnail `thumb-install-byhand.jpg` (2026-11-28, public)
+
+**Title:** Keel – Install the Sea Power mod loader by hand (no setup program)
+
+**Description:**
+- Keel without KeelSetup.exe: BepInEx plus one file to copy.
+- Subscribe to Keel on the Steam Workshop, start Sea Power, tick Keel in the Mod Manager, Accept, close the game.
+- Download BepInEx_win_x64_5.4.23.2.zip from BepInEx's GitHub release.
+- Unzip it into the game folder, next to Sea Power.exe. Make the folder BepInEx\plugins.
+- Copy SeaPowerKeel.Stub.dll from Keel's Workshop folder (copy-to-BepInEx-plugins) into BepInEx\plugins.
+- Start the game: Keel sets up the rest; when the loading window slides into the corner, Keel has loaded.
+- Ctrl+Shift+K opens the report. To undo: delete Keel's two files.
+- Workshop, README steps, Bugs/ideas/questions links
 
 ## All of them
 - Not made for kids; no paid promotion; category Gaming; game: Sea Power
