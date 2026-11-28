@@ -1,0 +1,7 @@
+X1	Well then. Salveh fellow Rats and Captains! In this video I want to show you how to install Rats Keel with its setup program, on a completely clean game.
+X2	Step one: subscribe to Rats Keel on the Steam Workshop.
+X3	Step two: open Keel's Workshop folder and run Keel Setup. It finds your game, downloads BepInEx if it is missing, and installs Keel. One click on Install, and it is done.
+X4	Step three: start Sea Power, open the Mod Manager, switch Rats Keel on, together with the mods you want, and accept.
+X5	Now restart the game once. While it loads, Keel's loading window in the top right counts every mod as it starts. When it slides into the corner, Keel has loaded. Errors and problems would show up right here, on the Keel card.
+X6	A click on the card opens the full report: every mod, and why one did not start.
+X7	Keel replaces Anchor Chain and Alpine's Mod Loader. Rats mods also need Rats Rigging, from the Workshop.

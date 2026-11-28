@@ -1,0 +1,7 @@
+L1	Well then. Salveh fellow Rats and Captains! In this video I want to show you how to install Rats Keel on Linux, with Steam and Proton.
+L2	Step one, the same as on Windows: subscribe to Rats Keel, start the game once, switch Keel on in the Mod Manager, and close the game.
+L3	Step two: download BepInEx. The game runs through Proton, so take the Windows zip, not the Linux one, and unzip it into the game folder, right next to Sea Power dot exe.
+L4	Step three: copy Keel's stub from its Workshop folder into BepInEx, plugins.
+L5	Step four is the one Linux needs: the launch option. In Steam, open Sea Power's properties and paste this line. Without it, Proton never loads BepInEx.
+L6	Now start the game from Steam. Keel's loading window counts your mods, and when it slides into the corner, Keel has loaded.
+L7	One thing to know: on Linux, always start the game from Steam, so the launch option is there.
