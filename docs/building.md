@@ -8,6 +8,11 @@ dotnet build src/SeaPowerKeel.Stub/SeaPowerKeel.Stub.csproj -c Release
 - `-p:GameDir=...` for another install.
 - Run `git submodule update --init` before packaging to include the [method history snapshots](method-history.md).
 - `tools/package.ps1` (or `python tools/modtool.py package keel --yes` in the workspace) stages `dist\SeaPowerKeel\` for the Workshop. Page text and picture are in `workshop/`.
+- Local packaging and GitHub's release check use the same SHA-256 pins in
+  `tools/refs.ps1`. Packaging generates a compile-time Noesis reference from the
+  official `Noesis.GUI` 4.0.1 NuGet package with Sea Power's Unity assembly
+  identity. The reference stays under `obj/`. The Options tab uses the game's
+  Noesis runtime.
 - `tools/offline-check` runs Keel's scanner, game-version check and planner over mod folders on disk against a game build's `Managed` folder, without the game:
 
 ```
