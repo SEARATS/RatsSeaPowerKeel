@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--Compile-only stand-in for the game's Noesis.NoesisGUI.dll, which is part of Sea Power and cannot be published. It declares only
+      the Noesis types and members Keel's Options tab uses, with the game's names, signatures, base classes and enum values, so Keel
+      compiled against it is byte for byte the Keel compiled against the game's file. Never shipped: the game's own file is used at
+      run time. tools\refs.ps1 builds it into the public references.-->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>Noesis.NoesisGUI</AssemblyName>
+    <RootNamespace>Noesis</RootNamespace>
+    <!--The game's file has version 0.0.0.0 and no strong name; Keel's reference to it must say the same.-->
+    <AssemblyVersion>0.0.0.0</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <Deterministic>true</Deterministic>
+    <!--CS0660/CS0661: == without Equals, as in the game's file. CS0067: events that are declared, never raised.-->
+    <NoWarn>$(NoWarn);CS0660;CS0661;CS0067</NoWarn>
+  </PropertyGroup>
+
+</Project>
