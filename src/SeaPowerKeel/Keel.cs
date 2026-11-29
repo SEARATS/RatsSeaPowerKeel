@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
@@ -13,7 +14,7 @@ using UnityEngine;
 namespace SeaPowerKeel;
 
 /// <summary>
-/// R.A.T.S. Keel: a mod loader for Sea Power. Started by the stub in BepInEx\plugins (see <see cref="Boot"/>), it reads the
+/// Keel: a mod loader for Sea Power. Started by the stub in BepInEx\plugins (see <see cref="Boot"/>), it reads the
 /// game's mod list, finds the plugins in the enabled mod folders without loading them, checks each DLL against the
 /// running game build, works out dependencies, conflicts and start order, and starts the plugins one by one, each on its
 /// own so that one broken mod cannot stop the rest. It runs plain BepInEx plugins and Anchor Chain mods (the latter only
@@ -22,7 +23,7 @@ namespace SeaPowerKeel;
 public static class Keel
 {
     public const string Guid = "dev.sewerlabs.seapowerkeel";
-    public const string Name = "R.A.T.S. Keel";
+    public const string Name = "Keel";
     public static readonly string Version = typeof(Keel).Assembly.GetName().Version.ToString(3);
 
     internal static readonly List<PluginEntry> Plugins = new();
@@ -108,6 +109,8 @@ internal sealed partial class KeelHost : MonoBehaviour
     private string takeoverInstall;            // "installed", "updated", "current" or why not
     private bool restartForTakeover;            // the patcher arrived this start while another loader runs: one restart finishes it
     private ConfigEntry<string> versionCheck;
+    private ConfigEntry<string> versionQuestion;
+    private ConfigFile config;                  // for Keel's Options tab
     private ConfigEntry<string> disabled;
     private ConfigEntry<string> hotkey;
     private ConfigEntry<bool> notice;
@@ -137,12 +140,12 @@ internal sealed partial class KeelHost : MonoBehaviour
     {
         Current = this;
         log = Keel.Log;
-        var config = new ConfigFile(Path.Combine(Paths.ConfigPath, Takeover.ConfigFile), true);
+        config = new ConfigFile(Path.Combine(Paths.ConfigPath, Takeover.ConfigFile), true);
         BindSettings(config);
         InstallTakeover();
         // As early as possible: a crash in the game's own start-up load is caught too, and the files it opens are on the list.
         InstallCrashCatchers();
-        string compat = CompatDialog.Install();
+        string compat = CompatDialog.Install(versionQuestion.Value);
         if (compat != null)
             log.LogInfo($"Game version dialog stays the game's own: {compat}");
         string loadEnd = LoadScreenEnd.Install();
@@ -173,6 +176,11 @@ internal sealed partial class KeelHost : MonoBehaviour
             "Standard: a DLL that would stop missions from loading on this game build (a type of it is built on something this build " +
             "lacks) is not loaded; other missing parts are a warning. Strict: any missing part keeps the DLL from loading. Off: no check.",
             new AcceptableValueList<string>("Standard", "Strict", "Off")));
+        versionQuestion = config.Bind(Takeover.ConfigSection, "VersionQuestion", CompatDialog.Auto, new ConfigDescription(
+            "The game's question at start-up about mods whose _info.ini names another game version. Auto: Keel answers Ignore when every " +
+            "listed mod is a code mod (Keel checks its DLLs against this game build and leaves out what does not fit); with a data mod on the " +
+            "list the game asks. Skip: Keel always answers Ignore and lists the mods in its report. Ask: the game always asks.",
+            new AcceptableValueList<string>(CompatDialog.Auto, CompatDialog.Skip, CompatDialog.Ask)));
         Runner.GuardPatches = config.Bind(Takeover.ConfigSection, "RemoveBrokenPatches", true,
             "When a mod's Harmony patch throws a missing-method, missing-field or missing-type exception for something this game build lacks, Keel removes that mod's patch " +
             "from the failing method when ownership is unambiguous, names the mod in the report and lets the game continue. Off: Keel only names the mod.").Value;
@@ -669,6 +677,8 @@ internal sealed partial class KeelHost : MonoBehaviour
     {
         crash?.Mark("done", "");
         done = true;
+        if (CompatDialog.SkipNote != null)
+            notes.Add(CompatDialog.SkipNote);
         UpdateLoadOrderWarnings();
         log.LogInfo($"Started {pass.Started} plugin(s) in {pass.Ms} ms, one per frame.");
         Window?.StartedIn(pass.Ms);
@@ -958,6 +968,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     // An early start checks in up to three steps (blocking mods, early mods, the rest): one Preflight, and so one index of the
     // game's type names, serves them all instead of one built on the main thread per step. Kept until a step passes keep: false.
     private Preflight keptPreflight;
+    private HistoryPreflight keptHistory;
     private readonly Dictionary<string, Preflight.Result> keptResults = new(StringComparer.OrdinalIgnoreCase);
 
     private IEnumerator Check(Func<PluginEntry, bool> only = null, bool keep = false)
@@ -976,29 +987,27 @@ internal sealed partial class KeelHost : MonoBehaviour
             yield break;
         }
         keptPreflight = keep ? preflight : null;
+        string appVersion = Application.version;
+        var history = keptHistory ?? new HistoryPreflight(Paths.ManagedPath, Paths.BepInExAssemblyDirectory,
+            Path.Combine(Path.GetDirectoryName(typeof(Keel).Assembly.Location) ?? "", "lib", MethodSnapshot.DirectoryName),
+            Path.Combine(Paths.BepInExRootPath, "cache", MethodSnapshot.DirectoryName), appVersion, message => log.LogDebug(message));
+        keptHistory = keep ? history : null;
         try
         {
             List<IGrouping<string, PluginEntry>> dlls = Keel.Plugins.Where(p => p.State == PluginState.Pending && (only == null || only(p))).GroupBy(p => p.Dll).ToList();
-            Dictionary<string, Preflight.Result> results = keptResults;
+            var checks = new Dictionary<string, (string Declared, string[] Warnings)>(StringComparer.OrdinalIgnoreCase);
+            foreach (IGrouping<string, PluginEntry> dll in dlls)
+                yield return CheckDll(preflight, history, dll, appVersion, checks);
             foreach (IGrouping<string, PluginEntry> dll in dlls)
             {
-                try
-                {
-                    results[dll.Key] = preflight.Check(dll.Key);
-                }
-                catch (Exception ex)
-                {
-                    Warn($"Could not check {dll.Key}: {ex.Message}");
-                }
-                yield return null;
-            }
-            foreach (IGrouping<string, PluginEntry> dll in dlls)
-            {
-                if (!results.TryGetValue(dll.Key, out Preflight.Result r))
+                if (!keptResults.TryGetValue(dll.Key, out Preflight.Result r) || !checks.TryGetValue(dll.Key, out var check))
                     continue;
-                string matching = Preflight.MatchingMapBuild(dll.Key, r, results);
+                string matching = Preflight.MatchingMapBuild(dll.Key, r, keptResults);
                 foreach (PluginEntry p in dll)
-                    Preflight.Judge(p, r, matching, mode == "Strict", InfoVersion.MismatchInFolder(p.Folder?.Path, Application.version));
+                {
+                    Preflight.Judge(p, r, matching, mode == "Strict", check.Declared);
+                    p.Warnings.AddRange(check.Warnings);
+                }
             }
         }
         finally
@@ -1011,6 +1020,40 @@ internal sealed partial class KeelHost : MonoBehaviour
                 keptResults.Clear();
             }
         }
+    }
+
+    // One DLL of a Check step. The method history scan reads the whole game assembly the first time, so it runs on a worker and
+    // the coroutine waits frame by frame: the game keeps drawing, and a blocking start that pumps the coroutine just waits for it.
+    private IEnumerator CheckDll(Preflight preflight, HistoryPreflight history, IGrouping<string, PluginEntry> dll, string appVersion,
+        Dictionary<string, (string Declared, string[] Warnings)> checks)
+    {
+        string declared = null;
+        string[] baselines = [];
+        try
+        {
+            string[] compatibility = InfoVersion.ReadFolder(dll.First().Folder?.Path);
+            declared = InfoVersion.Mismatch(compatibility, appVersion);
+            if (declared != null)
+                baselines = history.Baselines(compatibility);
+        }
+        catch (Exception ex)
+        {
+            log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
+        }
+        Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, dll.Key, baselines));
+        while (task != null && !task.IsCompleted)
+            yield return null;
+        try
+        {
+            HistoryPreflight.Review review = task?.GetAwaiter().GetResult();
+            keptResults[dll.Key] = review?.Result ?? preflight.Check(dll.Key);
+            checks[dll.Key] = (declared, review?.Warnings ?? []);
+        }
+        catch (Exception ex)
+        {
+            Warn($"Could not check {dll.Key}: {ex.Message}");
+        }
+        yield return null;
     }
 
     private static Loading.Progress Window => Loading.LoadingWindow.Progress;
@@ -1268,6 +1311,9 @@ internal sealed partial class KeelHost : MonoBehaviour
             log.LogWarning($"No Restart button in the Mods menu: {why}");
         else
             log.LogInfo("Mods menu: Restart button and Reload follow-up ready.");
+        string options = KeelOptions.Install(config);
+        if (options != null)
+            log.LogWarning($"No Keel tab in the Options menu, the settings are only in the config file: {options}");
     }
 
     private void OnApplicationQuit()
@@ -1891,8 +1937,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         GUILayout.Label(new GUIContent(label, tooltip), nameStyle, GUILayout.Width(NameWidth));
         if (source != null)
             GUILayout.Label(source, sourceStyle, GUILayout.Width(SourceWidth));
-        if (showDll)
-            GUILayout.Label(Path.GetFileName(p.Dll), fileStyle, GUILayout.ExpandWidth(true));
+        if (showDll)    // the short checksum lets a player match the file with the release's list by eye; the full one is in Keel-report.txt
+            GUILayout.Label(Path.GetFileName(p.Dll) + (p.Sha256.Length > 0 ? "  ·  SHA-256 " + FileHash.Short(p.Sha256) : ""), fileStyle, GUILayout.ExpandWidth(true));
         GUILayout.EndHorizontal();
         if (!string.IsNullOrEmpty(p.Reason))
             GUILayout.Label(p.Reason, bodyStyle);
@@ -1995,7 +2041,7 @@ internal sealed partial class KeelHost : MonoBehaviour
             GUI.DrawTexture(new Rect(0, 0, window.width, HeaderHeight), headerBack);
             buttonSpots.Add((new Rect(window.x + close.x, window.y + close.y, close.width, close.height), CloseWindow));
         }
-        GUI.Label(new Rect(9, 0, window.width - 45, HeaderHeight), "R.A.T.S. KEEL  ·  MOD REPORT", headStyle);
+        GUI.Label(new Rect(9, 0, window.width - 45, HeaderHeight), "KEEL  ·  MOD REPORT", headStyle);
         GUI.Label(new Rect(0, 0, window.width - 34, HeaderHeight), $"{Keel.Version}  ·  {GameState.BuildName}", metaStyle);
         if (GUI.Button(close, "×", buttonStyle))
             CloseWindow();
