@@ -1,5 +1,5 @@
 # The files Keel compiles against, all public and pinned by hash: the official BepInEx release and Unity's reference assemblies
-# from BepInEx's NuGet feed. Dot-sourced by package.ps1 (the release build on the developer's PC) and ci-build.ps1 (GitHub
+# from BepInEx's NuGet feed, plus the Noesis stand-in built from this repo (ref\Noesis.NoesisGUI). Dot-sourced by package.ps1 (the release build on the developer's PC) and ci-build.ps1 (GitHub
 # Actions), so both compile against the very same bytes and give the same DLLs: release-check.yml rebuilds every release this
 # way and compares it with the published zip. (Until 0.8.1 package.ps1 took the developer's game folder, whose BepInEx core
 # can be another build, e.g. Alpine's.)
@@ -32,5 +32,11 @@ function Get-PublicRefs([string]$root) {
         # one fixed flavour of the package: a different folder would change the references written into the DLL
         Copy-Item (Join-Path $unpacked "lib\netstandard2.0\$name") $managed -Force
     }
+    # The game's Noesis.NoesisGUI.dll (the Options tab's UI types) is not public: ref\Noesis.NoesisGUI declares the parts Keel
+    # uses, and Keel compiled against it equals Keel compiled against the game's file.
+    $noesis = Join-Path $cache 'noesis'
+    dotnet build (Join-Path $root 'ref\Noesis.NoesisGUI\Noesis.NoesisGUI.csproj') -c Release -o $noesis | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed: ref\Noesis.NoesisGUI' }
+    Copy-Item (Join-Path $noesis 'Noesis.NoesisGUI.dll') $managed -Force
     return @{ ManagedDir = $managed; BepInExCore = Join-Path $bepInEx 'BepInEx\core' }
 }
