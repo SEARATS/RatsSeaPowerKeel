@@ -72,6 +72,7 @@ internal static class SelfTest
             Console.WriteLine("Scanner: only the exact Anchor Chain DLL names are left out, and every one is listed");
             Console.WriteLine("_info.ini [Compatibility], by the game's rules");
             InfoIni();
+            SteamBranchChecks(tmp);
             Console.WriteLine("Harmony method history and its disk cache");
             MethodHistoryChecks.Run(tmp, core, ThisDll, Check);
             ScannerExclusions(tmp, managed, core);
@@ -112,6 +113,40 @@ internal static class SelfTest
         Console.WriteLine();
         Console.WriteLine($"{checks - failures} of {checks} checks passed" + (failures > 0 ? $", {failures} FAILED" : ""));
         return failures > 0 ? 1 : 0;
+    }
+
+    private static void SteamBranchChecks(string tmp)
+    {
+        string steamApps = Path.Combine(tmp, "library", "steamapps");
+        string gameRoot = Path.Combine(steamApps, "common", "Sea Power");
+        Directory.CreateDirectory(gameRoot);
+        string manifest = Path.Combine(steamApps, $"appmanifest_{KeelNames.SteamAppId}.acf");
+        const string undetected = "Steam game version selection not detected";
+        string Selected(string userConfig, string mountedBranch)
+        {
+            File.WriteAllText(manifest, $$"""
+                "AppState"
+                {
+                    "UserConfig" { {{userConfig}} }
+                    "MountedConfig" { "BetaKey" "{{mountedBranch}}" }
+                }
+                """);
+            return GameState.SteamBranchLabel(gameRoot);
+        }
+
+        Check(GameState.SteamBranchLabel(gameRoot) == undetected, "A missing Steam manifest reports an undetected selection");
+        Check(Selected("\"language\" \"english\"\n\"betakey\" \"stable\"", "public") == "Public Beta",
+            "Steam's selected stable branch is labelled Public Beta");
+        Check(Selected("\"BetaKey\" \"public\"", "stable") == "Default Public Version",
+            "Steam's selected public branch is labelled Default Public Version");
+        using (File.Open(manifest, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Check(GameState.SteamBranchLabel(gameRoot) == undetected, "An unreadable Steam manifest reports an undetected selection");
+        Check(Selected("\"BetaKey\" \"Release-0-3-2\"", "public") == "Release-0-3-2",
+            "Other Steam selections retain the manifest's branch name");
+        Check(Selected("", "stable") == undetected, "A mounted beta alone reports an undetected selection");
+        Check(Selected("\"BetaKey\" \"\"", "public") == undetected, "An empty BetaKey reports an undetected selection");
+        File.WriteAllText(manifest, "\"AppState\" { \"UserConfig\" { \"BetaKey\" \"stable\"");
+        Check(GameState.SteamBranchLabel(gameRoot) == undetected, "A truncated Steam selection reports an undetected selection");
     }
 
     private static void LoadOrderWarnings()

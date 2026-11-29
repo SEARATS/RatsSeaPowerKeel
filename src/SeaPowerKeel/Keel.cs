@@ -64,6 +64,9 @@ public static class Keel
         if (AppDomain.CurrentDomain.GetData(marker) != null)
             return;
         AppDomain.CurrentDomain.SetData(marker, path);
+        string branch = GameState.SteamBranchLabel(Paths.GameRootPath);
+        Log.LogInfo($"Detected Sea Power game version: {Application.version} - {branch}");
+
         // Awake runs inside AddComponent, so what it needs is handed over first.
         KeelHost.PendingStubVersion = stubVersion;
         KeelHost.PendingPath = path;
@@ -158,6 +161,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
         reportPath = Path.Combine(Paths.BepInExRootPath, KeelNames.ReportFile);
         Loading.LoadingWindow.Start(config, log);      // first, so it opens before the slow steps that follow (see docs/loading-window.md)
+        string branch = GameState.SteamBranchLabel(Paths.GameRootPath);
+        Log.LogInfo($"Detected Sea Power game version: {Application.version} - {branch}");
         string hello = $"{Keel.Name} {Keel.Version} (stub {StubVersion}) on the {GameState.BuildName}, from {OwnPath}";
         log.LogInfo(hello);
         Window?.KeelStarted(Keel.Version, hello);
