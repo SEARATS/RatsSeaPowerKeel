@@ -600,6 +600,9 @@ internal static class SelfTest
         string own = GameStart.Command(@"D:\SeaPower\Sea Power.exe", false, 4);
         Check(!own.Contains(GameStart.SteamLink) && own.Contains(@"/d ""D:\SeaPower"" ""D:\SeaPower\Sea Power.exe"""),
               "game start: an install outside Steam starts its exe from its own folder");
+        Check(GameStart.IsLoaderMark("DOORSTOP_INITIALIZED") && GameStart.IsLoaderMark("doorstop_disable")
+              && !GameStart.IsLoaderMark("WINEDLLOVERRIDES") && !GameStart.IsLoaderMark("PATH") && !GameStart.IsLoaderMark(null),
+              "game start: Doorstop's variables are dropped (else the new game skips BepInEx), the launch options' variables stay");
     }
 
     private static void RequiredItemChecks()
