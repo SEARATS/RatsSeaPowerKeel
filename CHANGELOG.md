@@ -4,6 +4,10 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Preparers for packs** ([for mod authors](docs/for-mod-authors.md#preparers-for-packs)): a mod can declare code that looks at every DLL before Keel loads it, keeps DLLs out with a reason, or hands Keel an adapted copy of a DLL it claimed by SHA-256
+  - why: a pack can keep other authors' mods working on a new game build without touching their files
+  - runs only when the player trusts that exact file (`Loading.TrustedPreparers`); Keel checks every copy itself (same plugins, no new references, made for this game build) before it loads it
+  - the report shows each preparer and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
 - **New name: just Keel** (Steam title *Keel - Sea Power Mod Loader*): shown as Keel in the game, the Mods list, the cards, the report, window titles and message boxes
   - why: the loader is for every Sea Power modder, not only the R.A.T.S. mods
   - plugin ids, folders and DLL names stay, so nothing changes for installs

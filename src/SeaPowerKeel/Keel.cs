@@ -57,6 +57,19 @@ public static class Keel
     public static bool IsRunning(string guid) =>
         Plugins.Any(p => p.Guid == guid && p.State is PluginState.Running or PluginState.RunningWithErrors);
 
+    /// <summary>For other mods: the published file a preparer's image was made from, when this assembly was loaded from one (Preparing); else null.</summary>
+    public static string SourceOf(System.Reflection.Assembly a)
+    {
+        try
+        {
+            return a == null || a.IsDynamic ? null : PreparerPass.SourceOf(a.Location);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Called by the stub (any version) with its own version and the path of this DLL.</summary>
     public static void Boot(string stubVersion, string path)
     {
@@ -112,6 +125,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     private ConfigEntry<string> versionQuestion;
     private ConfigFile config;                  // for Keel's Options tab
     private ConfigEntry<string> disabled;
+    private ConfigEntry<string> trustedPreparers, disabledPreparers;
     private ConfigEntry<string> hotkey;
     private ConfigEntry<bool> notice;
     private ConfigEntry<bool> whatsNewOn, workshopNotes;
@@ -189,6 +203,13 @@ internal sealed partial class KeelHost : MonoBehaviour
             @"is updated (the list is BepInEx\Keel-held.txt). Off: Keel only names the mod.");
         disabled = config.Bind(Takeover.ConfigSection, "DisabledPlugins", "",
             "Plugin ids (comma separated) Keel does not start, even though their mod folder is on.");
+        trustedPreparers = config.Bind(Takeover.ConfigSection, "TrustedPreparers", "",
+            "Preparers Keel runs before it checks and starts the mods, as PreparerId=SHA-256 pairs (comma separated). A preparer is a mod's " +
+            "code that may keep DLLs of other mods out or give Keel adapted copies of DLLs it claims (see the report). Keel runs one only while " +
+            "its file has the SHA-256 listed here, so each update of it needs a new entry. Empty: Keel runs none.");
+        disabledPreparers = config.Bind(Takeover.ConfigSection, "DisabledPreparers", "",
+            "Preparer ids (comma separated) Keel does not run, even when they are trusted. A preparer that says the mods must not start " +
+            "without it (FailClosed) then keeps every mod of its pass from starting: switch its folder off in the Mods menu instead.");
         hotkey = config.Bind("Report", "Hotkey", "Ctrl+Shift+K", "Shows and hides the report window.");
         notice = config.Bind("Report", "NoticeOnProblems", true,
             "After start-up, show a short notice in the corner when a mod did not start or threw errors.");
@@ -286,7 +307,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     // right before the game shows its first load screen until the blocking mods have started. Nested coroutines are run here, not by
     // Unity, so both places move the same state.
     private readonly Stack<IEnumerator> runStack = new();
-    private bool advancing, blockingDone = true;
+    private bool advancing, blockingDone = true, blockingNow;
 
     private bool Advance(out object current)
     {
@@ -333,6 +354,7 @@ internal sealed partial class KeelHost : MonoBehaviour
             return;
         log.LogInfo("The game starts its load screen: Keel starts the mods that asked for a blocking start now.");
         var watch = Stopwatch.StartNew();
+        blockingNow = true;
         try
         {
             while (!blockingDone && Advance(out object _))
@@ -343,6 +365,10 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             blockingDone = true;
             log.LogError($"The blocking start failed: {ex}");
+        }
+        finally
+        {
+            blockingNow = false;
         }
         log.LogInfo($"The game waited {watch.ElapsedMilliseconds} ms for the blocking start.");
     }
@@ -370,8 +396,9 @@ internal sealed partial class KeelHost : MonoBehaviour
         // 2. Find the plugins (metadata only, no mod code runs): before the wait, so mods that ask to start early are known.
         // The early scan is used when it saw the same folders (the usual case), so no DLL is read twice.
         var watch = Stopwatch.StartNew();
-        Keel.Plugins.AddRange(scan?.UseFor(enabled, Warn, skippedDlls)
-                              ?? Scanner.Scan(enabled, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
+        var found = new ScanFindings();
+        Keel.Plugins.AddRange(scan?.UseFor(enabled, Warn, skippedDlls, found)
+                              ?? Scanner.Scan(enabled, Warn, skippedDlls, found, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
         log.LogInfo($"Found {Keel.Plugins.Count} plugin(s) in {Keel.Plugins.Select(p => p.Dll).Distinct().Count()} DLL(s) ({watch.ElapsedMilliseconds} ms).");
         Window?.Found(Keel.Plugins.Count);
         foreach (SkippedDll d in skippedDlls)
@@ -396,7 +423,7 @@ internal sealed partial class KeelHost : MonoBehaviour
         RuleAnchorChain(enabled, liveRunner);
 
         // 4. Check, plan and start (see StartPlugins).
-        var pass = new Pass { Enabled = enabled, All = folders, Running = new HashSet<string>(), Early = early };
+        var pass = new Pass { Enabled = enabled, All = folders, Running = new HashSet<string>(), Early = early, Fresh = Keel.Plugins.ToList(), Found = found };
         yield return StartPlugins(pass);
         foreach (string line in LoadScreenEnd.Replay(pass.LoadScreenHooks))
             log.LogInfo(line);
@@ -537,6 +564,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         public int Started;
         public long Ms;
         public HashSet<string> LoadScreenHooks = new();
+        public List<PluginEntry> Fresh = new();         // the plugins this pass found: the only ones its preparers see
+        public ScanFindings Found = new();
     }
 
     /// <summary>
@@ -545,6 +574,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     /// </summary>
     private IEnumerator StartPlugins(Pass pass)
     {
+        yield return RunPreparers(pass);
         var watch = Stopwatch.StartNew();
         // Early mods: only the blocking ones are checked now (the others are checked in the first frames, the rest during the load
         // screen).
@@ -591,6 +621,53 @@ internal sealed partial class KeelHost : MonoBehaviour
             yield return null;
         pass.Started += sequence.StartedCount;
         pass.Ms = watch.ElapsedMilliseconds;
+    }
+
+    private readonly List<PreparerDecl> preparers = new();
+
+    // Preparers (see Preparing) run before anything of the pass is checked, planned or loaded, at start-up and after a Mods menu
+    // reload alike: the preparers of every folder that is on look at the plugins and libraries this pass found.
+    private IEnumerator RunPreparers(Pass pass)
+    {
+        preparers.RemoveAll(old => pass.Found.Preparers.Any(d => ModFolders.SamePath(d.Dll, old.Dll)));
+        preparers.AddRange(pass.Found.Preparers);
+        List<PreparerDecl> declared = preparers.Where(d => pass.Enabled.Any(f => SameFolder(f, d.Folder))).ToList();
+        if (declared.Count == 0)
+            yield break;
+        var watch = Stopwatch.StartNew();
+        var run = new PreparerPass
+        {
+            Declared = declared, Plugins = pass.Fresh, Libraries = pass.Found.Libraries, Reload = pass.Reload,
+            ManagedPath = Paths.ManagedPath, BepInExCore = Paths.BepInExAssemblyDirectory, GameVersion = Application.version,
+            NativeSha256 = FileHash.Sha256(Path.Combine(Paths.ManagedPath, MethodSnapshot.AssemblyFile)),
+            CacheRoot = Path.Combine(Paths.BepInExRootPath, "cache", "Keel-prepared"),
+            Trusted = TrustedPreparers(), Disabled = new(Ids(disabledPreparers.Value), StringComparer.OrdinalIgnoreCase),
+            Skipped = skippedDlls, Log = log.LogInfo,
+            Load = liveRunner.LoadPreparer, IndexedPath = liveRunner.IndexedPath, SetIndex = liveRunner.SetIndex,
+            Blocking = () => blockingNow,
+        };
+        foreach (object _ in run.Run())
+            yield return null;
+        foreach (string n in run.Notes)
+        {
+            notes.Add(n);
+            log.Log(run.Stopped ? LogLevel.Warning : LogLevel.Info, n);
+        }
+        log.LogInfo($"Preparers done ({watch.ElapsedMilliseconds} ms, frames included).");
+    }
+
+    private static IEnumerable<string> Ids(string list) => list.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0);
+
+    private Dictionary<string, string> TrustedPreparers()
+    {
+        var trusted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string pair in Ids(trustedPreparers.Value))
+        {
+            int eq = pair.IndexOf('=');
+            if (eq > 0)
+                trusted[pair.Substring(0, eq).Trim()] = pair.Substring(eq + 1).Trim();
+        }
+        return trusted;
     }
 
     // Load every DLL and create every Anchor Chain mod before any of them starts (as Anchor Chain does: a mod that looks for another
@@ -731,7 +808,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             liveRunner.AddFolders(added);
             pass.Running = new HashSet<string>(Keel.Plugins.Where(p => ReportFormat.IsRunning(p.State)).Select(p => p.Guid));
-            fresh = ScanAdded(added, pass.Running);
+            fresh = ScanAdded(added, pass.Running, pass.Found);
+            pass.Fresh = fresh;
             RuleAnchorChain(now, liveRunner);
             yield return StartPlugins(pass);
             reloadProgress = null;
@@ -773,9 +851,9 @@ internal sealed partial class KeelHost : MonoBehaviour
     }
 
     // Folders switched on in the Mods menu: their plugins, minus those already running and those switched off earlier in this game.
-    private List<PluginEntry> ScanAdded(List<ModFolder> added, HashSet<string> running)
+    private List<PluginEntry> ScanAdded(List<ModFolder> added, HashSet<string> running, ScanFindings found)
     {
-        List<PluginEntry> fresh = Scanner.Scan(added, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
+        List<PluginEntry> fresh = Scanner.Scan(added, Warn, skippedDlls, found, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
         foreach (PluginEntry p in fresh)
         {
             if (running.Contains(p.Guid))
@@ -1029,6 +1107,9 @@ internal sealed partial class KeelHost : MonoBehaviour
     {
         string declared = null;
         string[] baselines = [];
+        // A prepared DLL is checked as the image Keel loads; the results stay keyed by the published file, so the map-build pairing
+        // (Preflight.MatchingMapBuild) still compares the published file names.
+        string image = dll.First().LoadPath;
         try
         {
             string[] compatibility = InfoVersion.ReadFolder(dll.First().Folder?.Path);
@@ -1040,13 +1121,13 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
         }
-        Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, dll.Key, baselines));
+        Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, image, baselines));
         while (task != null && !task.IsCompleted)
             yield return null;
         try
         {
             HistoryPreflight.Review review = task?.GetAwaiter().GetResult();
-            keptResults[dll.Key] = review?.Result ?? preflight.Check(dll.Key);
+            keptResults[dll.Key] = review?.Result ?? preflight.Check(image);
             checks[dll.Key] = (declared, review?.Warnings ?? []);
         }
         catch (Exception ex)
@@ -1942,6 +2023,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         GUILayout.EndHorizontal();
         if (!string.IsNullOrEmpty(p.Reason))
             GUILayout.Label(p.Reason, bodyStyle);
+        if (p.PreparedBy != null)
+            GUILayout.Label($"Prepared by {p.PreparedBy}{(p.PreparedAudit != null ? ": " + p.PreparedAudit : "")}; image SHA-256 {FileHash.Short(p.PreparedSha256)}", bodyStyle);
         foreach (string w in p.Warnings)
             GUILayout.Label(w, warnStyle);
         if (p.LoadOrderWarning != null)
