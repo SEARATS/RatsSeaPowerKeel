@@ -121,7 +121,7 @@ internal static class SelfTest
         string gameRoot = Path.Combine(steamApps, "common", "Sea Power");
         Directory.CreateDirectory(gameRoot);
         string manifest = Path.Combine(steamApps, $"appmanifest_{KeelNames.SteamAppId}.acf");
-        const string undetected = "Steam game version selection not detected";
+        const string undetected = "Steam game branch version selection not detected";
         string Selected(string userConfig, string mountedBranch)
         {
             File.WriteAllText(manifest, $$"""
