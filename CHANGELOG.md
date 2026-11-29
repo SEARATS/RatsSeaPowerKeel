@@ -84,6 +84,8 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - only the mod's name goes out for that; offline or slow (4 s) means no hint
 - `Keel-mods.txt` (the watcher's list) carries each mod's version
 - 12 new self-test checks
+- Release packaging uses a compile-time Noesis reference generated from the SHA-256-pinned `Noesis.GUI` 4.0.1 NuGet package.
+  Sea Power supplies Noesis at runtime.
 
 ## 0.8.0 - 2026-11-21 - the loader only: the shared mod skeleton leaves, the 0.8.7 paths go
 
