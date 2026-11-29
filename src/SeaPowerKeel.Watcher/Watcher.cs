@@ -308,8 +308,24 @@ internal static class Watcher
 
     private static void Restart(string exe)
     {
-        bool steam = exe.IndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) >= 0 || exe.IndexOf("/steamapps/common/", StringComparison.OrdinalIgnoreCase) >= 0;
-        string start = steam ? "start \"\" steam://rungameid/" + KeelNames.SteamAppId : $"start \"\" /d \"{Path.GetDirectoryName(exe)}\" \"{exe}\"";
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t {RestartDelaySeconds} /nobreak >nul & " + start) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+        var start = new ProcessStartInfo("cmd.exe", GameStart.Command(exe, OnWine(), RestartDelaySeconds)) { UseShellExecute = false, CreateNoWindow = true };
+        // The new game gets this process's variables (the launch options under Wine), minus Doorstop's mark (GameStart.IsLoaderMark).
+        foreach (string name in start.EnvironmentVariables.Keys.Cast<string>().Where(GameStart.IsLoaderMark).ToList())
+            start.EnvironmentVariables.Remove(name);
+        Process.Start(start)?.Dispose();
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string module);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+    // Wine's ntdll exports wine_get_version and Windows' ntdll does not: the usual way to tell Wine (and so Proton) apart.
+    private static bool OnWine()
+    {
+        try
+        {
+            IntPtr ntdll = GetModuleHandle("ntdll.dll");
+            return ntdll != IntPtr.Zero && GetProcAddress(ntdll, "wine_get_version") != IntPtr.Zero;
+        }
+        catch { return false; }
     }
 }
