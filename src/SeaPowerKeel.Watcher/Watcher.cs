@@ -276,6 +276,17 @@ internal static class Watcher
         detail = CrashText.CrashLine(block);
 
         List<string[]> mods = Mods(dir);
+        // Inside a preparer's call, by the same rule as Keel's next start (CrashText.OnPreparer). The keep-on answer is written with
+        // the preparer's hold key, so ticking it off covers the preparer as it covers a mod.
+        if (CrashText.OnPreparer(journal, block, mods.Select(m => m[2]).ToList()))
+        {
+            guid = CrashText.PreparerKeyPrefix + journal.Preparer;
+            name = "the preparer " + journal.Preparer;
+            string stops = journal.PreparerFailClosed
+                ? " It says the mods must not start without it, so while it is held Keel starts no mod from the mod folders. To start them anyway, untick the box below, or switch its mod folder off in the Mods menu."
+                : " While it is held, the DLLs it claims get their fallback.";
+            return $"The game stopped while the preparer {journal.Preparer} was preparing the mods' DLLs, so it is the cause. Keel holds it at the next start, until its file changes.{stops}";
+        }
         if (journal.Guid != null)
         {
             string id = journal.Guid;

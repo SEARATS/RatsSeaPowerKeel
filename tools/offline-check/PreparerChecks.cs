@@ -22,6 +22,7 @@ internal static class PreparerChecks
         public Dictionary<string, string> Index = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> Loaded = new();
         public List<SkippedDll> Skipped = new();
+        public CrashGuard Crash;
         public PluginEntry A => Plugins.Single(p => p.Guid == "a");
         public PluginEntry B => Plugins.Single(p => p.Guid == "b");
         public string Image(string file) => Path.Combine(Cache, Id, file);
@@ -64,7 +65,7 @@ internal static class PreparerChecks
                 ManagedPath = managed, BepInExCore = core, GameVersion = "0.9.3-test", NativeSha256 = f.Native, CacheRoot = f.Cache,
                 Load = _ => typeof(KeelTestPreparer).Assembly, IndexedPath = n => f.Index.TryGetValue(n, out string p) ? p : null,
                 SetIndex = (n, p) => { if (p == null) f.Index.Remove(n); else f.Index[n] = p; },
-                LoadedFrom = n => f.Loaded.TryGetValue(n, out string at) ? at : null, Skipped = f.Skipped,
+                LoadedFrom = n => f.Loaded.TryGetValue(n, out string at) ? at : null, Skipped = f.Skipped, Crash = f.Crash,
             };
             foreach (PreparerDecl d in pass.Declared)
                 pass.Trusted[d.Id] = trust ?? d.Sha256;
@@ -99,6 +100,8 @@ internal static class PreparerChecks
         // Use on a claimed DLL.
         Reset();
         Fixture use = Make((a, c) => new[] { Hold(a) });
+        Directory.CreateDirectory(Path.Combine(use.Dir, "journal"));
+        use.Crash = new CrashGuard(Path.Combine(use.Dir, "journal"), null);
         string original = use.A.Dll, originalSha = use.A.Sha256;
         Answer(d => Is(d, "A.dll") ? MakeImage(use.Image("A.dll"), "A", "a", variant: 1) : null);
         PreparerPass run = Pass(use);
@@ -110,8 +113,10 @@ internal static class PreparerChecks
         string report = Report.Text(use.Plugins, "test", run.Notes);
         check(report.Contains("prepared by Loader: 2 calls rewritten; image SHA-256 " + use.A.PreparedSha256) && report.Contains("SHA-256 " + originalSha),
             "the report names the preparer, its audit and both hashes");
-        check(KeelTestPreparer.LastPass?["NativeModuleSha256"] as string == native && (int)KeelTestPreparer.LastPass["ContractVersion"] == PreparerPass.ContractVersion,
-            "BeginPass gets the pass facts");
+        check(CrashText.ReadLines(Path.Combine(use.Dir, "journal", KeelNames.JournalFile)).Any(l => l == $"prepared\ta\t{use.A.PreparedSha256}\tLoader")
+              && KeelTestPreparer.LastPass?["NativeModuleSha256"] as string == native && (int)KeelTestPreparer.LastPass["ContractVersion"] == PreparerPass.ContractVersion,
+            "the journal records the prepared image, and BeginPass gets the pass facts");
+        use.Crash.Mark("quit", "");
         Assembly loadedImage = Assembly.LoadFrom(use.A.PreparedDll);
         check(Keel.SourceOf(loadedImage) == original && Keel.SourceOf(typeof(PreparerChecks).Assembly) == null, "Keel.SourceOf on a loaded image and on any other assembly");
 
@@ -286,6 +291,88 @@ internal static class PreparerChecks
         check(!run.Stopped && loose.A.State == PluginState.NotStarted && loose.A.Reason.StartsWith("Held by Loader: Loader did not run") && loose.B.State == PluginState.Pending,
             "without FailClosed a failed preparer only applies its claims' fallbacks");
 
+        // Crashes.
+        string crashDir = Path.Combine(root, "crash");
+        Directory.CreateDirectory(crashDir);
+        Reset();
+        Fixture crashed = Make((a, c) => new[] { Hold(a) });
+        string loaderSha = crashed.Found.Preparers[0].Sha256;
+        string mainMark = CrashText.PreparerMark(Id, loaderSha, "KeelTestPreparer", frames: false, failClosed: true);
+        File.WriteAllLines(Path.Combine(crashDir, KeelNames.JournalFile), new[] { "session\tx", $"prepare\t{mainMark}" });
+        CrashText.Journal j = CrashText.ReadJournal(CrashText.ReadLines(Path.Combine(crashDir, KeelNames.JournalFile)));
+        check(j.Unclean && j.Step == "prepare" && j.Preparer == Id && j.Guid == null && j.PreparerSha256 == loaderSha && j.PreparerRoot == "KeelTestPreparer"
+              && !j.PreparerFrames && j.PreparerFailClosed && CrashText.ReadJournal(new[] { "session\tx", $"prepare\t{mainMark}", "done\t" }).Step == null,
+            "the journal's prepare mark names the preparer, its code root and whether frames ran, until done");
+        var notes = new List<string>();
+        crashed.Crash = new CrashGuard(crashDir, null);
+        crashed.Crash.Apply(crashed.Plugins, true, notes.Add);
+        run = Pass(crashed);
+        check(notes.Single().Contains(Id) && run.Stopped && crashed.A.Reason.Contains("held after a crash"), "a crash inside a preparer's call: held at the next start (and FailClosed stops the pass)");
+        crashed.Crash.Mark("quit", "");
+        bool wasHeld = CrashText.ReadLines(Path.Combine(crashDir, KeelNames.HeldFile)).Any(l => l.StartsWith(PreparerPass.HeldKeyPrefix + Id + "\t", StringComparison.Ordinal));
+        check(wasHeld && new CrashGuard(crashDir, null).HeldPreparer(Id, new string('9', 64), true) == null && !File.Exists(Path.Combine(crashDir, KeelNames.HeldFile)),
+            "a new preparer file releases its hold");
+
+        // A crash during a worker call, while the game drew frames: the preparer only when its code is on top of the stack.
+        string framesMark = CrashText.PreparerMark(Id, loaderSha, "KeelTestPreparer", frames: true, failClosed: true);
+        CrashText.Journal framesJournal = CrashText.ReadJournal(new[] { "session\tx", $"prepare\t{framesMark}" });
+        string otherStack = "  at OtherMod.Patch.Update () [0x00000]\n  at UnityEngine.Something ()";
+        string preparerStack = "  at KeelTestPreparer.Prepare (System.Collections.Generic.IReadOnlyDictionary`2) [0x00000]\n  at System.Threading.Tasks.Task.Execute ()";
+        check(!CrashText.OnPreparer(framesJournal, otherStack, new[] { "OtherMod" }) && CrashText.OnPreparer(framesJournal, preparerStack, new[] { "OtherMod" })
+              && !CrashText.OnPreparer(framesJournal, null, new[] { "OtherMod" }) && CrashText.OnPreparer(j, otherStack, new[] { "OtherMod" }),
+            "a crash with frames running is the preparer's only with its code on top of the stack; with no frames it is the preparer's");
+        string framesDir = Path.Combine(root, "crash-frames");
+        Directory.CreateDirectory(framesDir);
+        File.WriteAllLines(Path.Combine(framesDir, KeelNames.JournalFile), new[] { "session\tx", $"prepare\t{framesMark}" });
+        File.WriteAllText(Path.Combine(framesDir, KeelNames.StackFile), otherStack);
+        notes.Clear();
+        var framesGuard = new CrashGuard(framesDir, null);
+        framesGuard.Apply(crashed.Plugins, true, notes.Add);
+        framesGuard.Mark("quit", "");
+        check(!CrashText.ReadLines(Path.Combine(framesDir, KeelNames.HeldFile)).Any(l => l.StartsWith(PreparerPass.HeldKeyPrefix, StringComparison.Ordinal))
+              && notes.Single().Contains("its code is not on the crash's stack"), "a crash in other code while a worker call ran: the preparer is not held");
+        string onTopDir = Path.Combine(root, "crash-ontop");
+        Directory.CreateDirectory(onTopDir);
+        File.WriteAllLines(Path.Combine(onTopDir, KeelNames.JournalFile), new[] { "session\tx", $"prepare\t{framesMark}" });
+        File.WriteAllText(Path.Combine(onTopDir, KeelNames.StackFile), preparerStack);
+        notes.Clear();
+        var onTop = new CrashGuard(onTopDir, null);
+        onTop.Apply(crashed.Plugins, true, notes.Add);
+        onTop.Mark("quit", "");
+        check(CrashText.ReadLines(Path.Combine(onTopDir, KeelNames.HeldFile)).Any(l => l.StartsWith(PreparerPass.HeldKeyPrefix + Id + "\t", StringComparison.Ordinal))
+              && notes.Single().Contains("no plugin from the mod folders starts"), "the preparer's code on top of the stack: it is held, and the note says FailClosed stops the mods");
+        string keptDir = Path.Combine(root, "crash-kept");
+        Directory.CreateDirectory(keptDir);
+        File.WriteAllLines(Path.Combine(keptDir, KeelNames.JournalFile), new[] { "session\tx", $"prepare\t{mainMark}" });
+        File.WriteAllText(Path.Combine(keptDir, KeelNames.KeepFile), PreparerPass.HeldKeyPrefix + Id);
+        var kept = new CrashGuard(keptDir, null);
+        kept.Apply(crashed.Plugins, true, _ => { });
+        kept.Mark("quit", "");
+        check(!File.Exists(Path.Combine(keptDir, KeelNames.HeldFile)) || !CrashText.ReadLines(Path.Combine(keptDir, KeelNames.HeldFile)).Any(),
+            "the player's keep-on answer in the crash window covers the preparer too");
+
+        Reset();
+        string stampDir = Path.Combine(root, "stamp");
+        Directory.CreateDirectory(stampDir);
+        Fixture stamped = Make((a, c) => new[] { Hold(a) });
+        File.WriteAllLines(Path.Combine(stampDir, KeelNames.JournalFile), new[] { "session\tx", $"prepared\ta\t{new string('5', 64)}\tLoader", "start\ta" });
+        var held = new CrashGuard(stampDir, null);
+        notes.Clear();
+        held.Apply(stamped.Plugins, true, notes.Add);
+        string line = CrashText.ReadLines(Path.Combine(stampDir, KeelNames.HeldFile)).Single();
+        check(stamped.A.State == PluginState.Pending && line.Contains("|" + new string('5', 64)) && notes.Single().Contains("loaded as prepared by Loader"),
+            "a crash in a prepared plugin: the hold stamp carries the image's SHA-256 and waits for the preparers");
+        stamped.A.PreparedSha256 = new string('5', 64);
+        held.HoldPrepared(stamped.Plugins, true);
+        check(stamped.A.State == PluginState.NotStarted, "the same image again: the mod stays out");
+        held.Mark("quit", "");
+        var next = new CrashGuard(stampDir, null);
+        stamped.A.Stop(PluginState.Pending, "");
+        next.Apply(stamped.Plugins, true, _ => { });
+        stamped.A.PreparedSha256 = new string('6', 64);
+        next.HoldPrepared(stamped.Plugins, true);
+        next.Mark("quit", "");
+        check(stamped.A.State == PluginState.Pending && !File.Exists(Path.Combine(stampDir, KeelNames.HeldFile)), "a new image (a new preparer release) releases the hold");
         Reset();
     }
 
