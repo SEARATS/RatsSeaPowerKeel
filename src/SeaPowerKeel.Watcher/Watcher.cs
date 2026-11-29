@@ -291,8 +291,14 @@ internal static class Watcher
     // Steam counts this process as part of the game until it ends, so the start comes from a detached shell a few seconds later.
     private const int RestartDelaySeconds = 4;
 
-    private static void Restart(string exe) =>
-        Process.Start(new ProcessStartInfo("cmd.exe", GameStart.Command(exe, OnWine(), RestartDelaySeconds)) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+    private static void Restart(string exe)
+    {
+        var start = new ProcessStartInfo("cmd.exe", GameStart.Command(exe, OnWine(), RestartDelaySeconds)) { UseShellExecute = false, CreateNoWindow = true };
+        // The new game gets this process's variables (the launch options under Wine), minus Doorstop's mark (GameStart.IsLoaderMark).
+        foreach (string name in start.EnvironmentVariables.Keys.Cast<string>().Where(GameStart.IsLoaderMark).ToList())
+            start.EnvironmentVariables.Remove(name);
+        Process.Start(start)?.Dispose();
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string module);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr module, string name);

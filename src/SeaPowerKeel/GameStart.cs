@@ -22,5 +22,11 @@ internal static class GameStart
         return $"/c timeout /t {delaySeconds} /nobreak >nul & " + start;
     }
 
+    // Doorstop (BepInEx's entry point) marks the game process with DOORSTOP_INITIALIZED and skips any process that already carries
+    // the mark. KeelWatcher is the game's child and inherits Doorstop's variables, so a game it starts would inherit the mark too and
+    // come up without BepInEx and Keel (issue #4, seen under Proton). The watcher drops these variables before it starts the game.
+    internal static bool IsLoaderMark(string variable) =>
+        variable != null && variable.StartsWith("DOORSTOP_", System.StringComparison.OrdinalIgnoreCase);
+
     private static string Quote(string text) => "\"" + text + "\"";
 }
