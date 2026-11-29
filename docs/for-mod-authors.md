@@ -1,11 +1,11 @@
-# Writing a mod for R.A.T.S. Keel
+# Writing a mod for Keel
 
 Keel runs two kinds of plugins from the game's mod folders (Workshop items and `Sea Power_Data\StreamingAssets\<folder>`).
 You do not need to reference Keel.
 
 **Your mod loads as built.** Nothing to recompile, nothing to add.
 
-- **List R.A.T.S. Keel as your Workshop item's required item** (Steam: your item, *Add/Remove Required Items*, Workshop item
+- **List Keel as your Workshop item's required item** (Steam: your item, *Add/Remove Required Items*, Workshop item
   3835527459). Keel brings Anchor Chain's library, so your players need no Anchor Chain item and none of its manual install
   steps: subscribe, run `KeelSetup.exe` once, play.
 - **Anchor Chain mods and plain BepInEx plugins run as they are** (sections 1 and 2).
@@ -109,6 +109,9 @@ Requires=3840000000, com.you.library, My Library
 
 ## The game-version check
 
+- Your `_info.ini` names an older game version: the report can also name your Harmony targets and lookups whose game code changed ([method history](method-history.md))
+- Check those lines first when you update a patch for a new game build
+
 Before a DLL is loaded, Keel checks every type, method and field it uses from the game's assemblies against the running
 build (the same check as `modtool compat`):
 
@@ -128,7 +131,7 @@ Players can switch to `Strict` (any missing use or patch target keeps the DLL ou
 
 ## Errors
 
-Keel 0.8.1 adds optional runtime diagnostic scopes:
+Keel's next release adds optional runtime diagnostic scopes (on `main` now):
 
 ```csharp
 var plugin = Keel.ForPlugin(new PluginId("your.plugin.guid"));
