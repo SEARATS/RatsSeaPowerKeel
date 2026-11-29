@@ -84,6 +84,9 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - only the mod's name goes out for that; offline or slow (4 s) means no hint
 - `Keel-mods.txt` (the watcher's list) carries each mod's version
 - 12 new self-test checks
+- **The release builds from the public source again**: `ref/Noesis.NoesisGUI` declares the game's UI types the Options tab uses
+  - why: the game's Noesis file cannot be published, so the release check could not build Keel since the Options tab
+  - Keel built against it is byte for byte the Keel built against the game's file
 
 ## 0.8.0 - 2026-11-21 - the loader only: the shared mod skeleton leaves, the 0.8.7 paths go
 
