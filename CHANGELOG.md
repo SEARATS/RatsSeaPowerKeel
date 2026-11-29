@@ -4,6 +4,11 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
+  - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
+  - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
+  - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
+  - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
 - **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
   - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
   - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.
@@ -45,9 +50,6 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - the menu is measured on a screen-size change or a new scene, then every 10 s (a mod may add an entry later)
   - where the game's UI root has no size, the menu view is the frame
 - 3 new self-test checks
-- Code mods can use `[Keel] Prepare=<dll>` to read or index data on a worker during the splash. See the [startup preparation guide](docs/for-mod-authors.md#prepare-startup-data).
-- Keel uses background compatibility results as they finish and checks the DLL hash before reusing them. Pending or changed DLLs use the regular check.
-- Mods with their own startup progress can hide Keel's loading window with `Keel.HandOffStartupWindow()`. Keel still shows the summary card.
 - **The in-game report groups plugins by mod** (PR #13 by agm-114)
   - a mod with one DLL: one compact row
   - a pack with several DLLs: one header row that opens to its plugins; only packs with issues open by themselves
