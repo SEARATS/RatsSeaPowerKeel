@@ -18,9 +18,19 @@ internal static class CrashText
     {
         /// <summary>The last session has a journal and it never reached a normal quit.</summary>
         public bool Unclean;
-        /// <summary>"load" or "start" when the session ended inside that step of a mod, else null.</summary>
+        /// <summary>"load" or "start" when the session ended inside that step of a mod, "prepare" inside a preparer's call, else null.</summary>
         public string Step;
         public string Guid;
+        /// <summary>The preparer's id and file SHA-256 when <see cref="Step"/> is "prepare".</summary>
+        public string Preparer, PreparerSha256;
+        /// <summary>The root namespace of the preparer's type, which marks its frames on a stack (may be null).</summary>
+        public string PreparerRoot;
+        /// <summary>True when the game drew frames during the preparer's call (a worker call), so other code was running too.</summary>
+        public bool PreparerFrames;
+        /// <summary>True when the preparer is FailClosed: holding it keeps every plugin of the mod folders from starting.</summary>
+        public bool PreparerFailClosed;
+        /// <summary>Plugin id -> SHA-256 and preparer of the prepared image the session loaded for it (Preparing).</summary>
+        public readonly Dictionary<string, (string sha256, string by)> Prepared = new();
         public string Scene;
         public string Began;
         public readonly List<Activity> Activities = new();
@@ -63,8 +73,23 @@ internal static class CrashText
             {
                 case "session": v.Began = detail; break;
                 case "load":
-                case "start": v.Step = kind; v.Guid = detail; break;
-                case "done": v.Step = null; v.Guid = null; break;
+                case "start": v.Step = kind; v.Guid = detail; v.Preparer = null; break;
+                case "prepare":
+                    // id, file SHA-256, type root, "frames" or "main", "failclosed" or "" (PreparerMark)
+                    string[] preparer = detail.Split('\t');
+                    v.Step = kind;
+                    v.Guid = null;
+                    v.Preparer = preparer[0];
+                    v.PreparerSha256 = preparer.Length > 1 ? preparer[1] : "";
+                    v.PreparerRoot = preparer.Length > 2 && preparer[2].Length > 0 ? preparer[2] : null;
+                    v.PreparerFrames = preparer.Length <= 3 || preparer[3] != "main";
+                    v.PreparerFailClosed = preparer.Length > 4 && preparer[4] == "failclosed";
+                    break;
+                case "prepared":
+                    string[] image = detail.Split('\t');
+                    if (image.Length == 3) v.Prepared[image[0]] = (image[1], image[2]);
+                    break;
+                case "done": v.Step = null; v.Guid = null; v.Preparer = null; break;
                 case "scene": v.Scene = detail; break;
                 case "quit": quit = true; break;
                 case "activity":
@@ -88,8 +113,35 @@ internal static class CrashText
         {
             v.Step = null;
             v.Guid = null;
+            v.Preparer = null;
         }
         return v;
+    }
+
+    /// <summary>Hold-list key of a preparer (Keel-held.txt and the watcher's keep-on answer): it has no plugin id of its own.</summary>
+    public const string PreparerKeyPrefix = "preparer:";
+
+    /// <summary>The journal's detail for a "prepare" mark, as <see cref="ReadJournal"/> reads it back.</summary>
+    public static string PreparerMark(string id, string sha256, string root, bool frames, bool failClosed) =>
+        string.Join("\t", id, sha256, root ?? "", frames ? "frames" : "main", failClosed ? "failclosed" : "");
+
+    /// <summary>
+    /// Whether a session that ended inside a preparer's call is put on the preparer. It is when no game frame ran during the call
+    /// (BeginPass, or a call the game waited for), because only Keel and the preparer were running then; otherwise only when the
+    /// preparer's code is the highest mod code on the stack. Else the usual blame applies (<paramref name="modRoots"/>, as Blame
+    /// uses them). Shared by Keel and the watcher, so the crash window and the next start agree.
+    /// </summary>
+    public static bool OnPreparer(Journal journal, string block, IList<string> modRoots)
+    {
+        if (journal?.Step != "prepare" || journal.Preparer == null)
+            return false;
+        if (!journal.PreparerFrames)
+            return true;
+        if (journal.PreparerRoot == null)
+            return false;
+        var roots = new List<string> { journal.PreparerRoot };
+        roots.AddRange(modRoots ?? new List<string>());
+        return FirstHit(block, roots) == 0;
     }
 
     /// <summary>The crash part of a Unity player log, or null when the log shows no crash.</summary>
@@ -188,7 +240,7 @@ internal static class CrashText
     /// <summary>Keel-crash.txt: what the session left, written for the session that just ended (by Keel at the next start, or by the watcher).</summary>
     public static string CrashFileText(Journal journal, string block) =>
         $"The game session started {journal.Began ?? "?"} did not end normally.\n" +
-        $"Keel was {(journal.Guid != null ? $"at the '{journal.Step}' step of {journal.Guid}" : "not loading or starting a mod")}; last scene: {journal.Scene ?? "none"}.\n\n" +
+        $"Keel was {(journal.Guid != null ? $"at the '{journal.Step}' step of {journal.Guid}" : journal.Preparer != null ? $"waiting for the preparer {journal.Preparer}" : "not loading or starting a mod")}; last scene: {journal.Scene ?? "none"}.\n\n" +
         (block ?? NoRecord) + "\n" + ActivityText(journal.Activities);
 
     private static string ActivityText(List<Activity> activities)

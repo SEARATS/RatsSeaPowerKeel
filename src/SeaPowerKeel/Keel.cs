@@ -642,7 +642,7 @@ internal sealed partial class KeelHost : MonoBehaviour
             NativeSha256 = FileHash.Sha256(Path.Combine(Paths.ManagedPath, MethodSnapshot.AssemblyFile)),
             CacheRoot = Path.Combine(Paths.BepInExRootPath, "cache", "Keel-prepared"),
             Trusted = TrustedPreparers(), Disabled = new(Ids(disabledPreparers.Value), StringComparer.OrdinalIgnoreCase),
-            Skipped = skippedDlls, Log = log.LogInfo,
+            Crash = crash, HoldCrashers = holdCrashers.Value, Skipped = skippedDlls, Log = log.LogInfo,
             Load = liveRunner.LoadPreparer, IndexedPath = liveRunner.IndexedPath, SetIndex = liveRunner.SetIndex,
             Blocking = () => blockingNow,
         };
@@ -653,6 +653,9 @@ internal sealed partial class KeelHost : MonoBehaviour
             notes.Add(n);
             log.Log(run.Stopped ? LogLevel.Warning : LogLevel.Info, n);
         }
+        // Holds are read at start-up only (CrashGuard.Apply): one that names a prepared image is decided now that the images are known.
+        if (!pass.Reload)
+            crash?.HoldPrepared(pass.Fresh, holdCrashers.Value);
         log.LogInfo($"Preparers done ({watch.ElapsedMilliseconds} ms, frames included).");
     }
 

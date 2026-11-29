@@ -139,6 +139,11 @@ file is never changed.
 - **Seen in the report:** a prepared plugin keeps its published SHA-256 line and gets `prepared by <pack>: <audit>; image SHA-256 ...,
   from <path>` (without `: <audit>` when there is none), and a `loaded first:` line with the SHA-256 Keel validated for each
   load-first file; each preparer gets a note with its trust, its time and what it did.
+- **Crashes:** Keel marks every preparer call in its journal. A game that dies inside one is put on the preparer when no game frame
+  ran during the call (`BeginPass`, or a call during a blocking start) or when the preparer's code is the highest mod code on the
+  crash's stack; otherwise the usual blame applies, because the game and its running mods go on during a worker call. A held
+  preparer stays out until its file changes; the crash window names it and lets the player keep it on. A mod that crashes while
+  running as a prepared copy is held until that copy changes.
 
 ## Required Workshop items
 

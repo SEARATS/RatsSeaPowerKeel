@@ -161,12 +161,15 @@ internal sealed class CrashGuard
     }
 
     /// <summary>The first part of a mod's main class name, or null when that says nothing about whose code it is.</summary>
-    internal static string RootOf(PluginEntry p)
+    internal static string RootOf(PluginEntry p) => RootOf(p.TypeName);
+
+    /// <summary>The namespace root of a type name that marks its frames on a stack, or null for a shared or too short one.</summary>
+    internal static string RootOf(string typeName)
     {
-        if (string.IsNullOrEmpty(p.TypeName))
+        if (string.IsNullOrEmpty(typeName))
             return null;
-        int dot = p.TypeName.IndexOf('.');
-        string root = dot > 0 ? p.TypeName.Substring(0, dot) : p.TypeName;
+        int dot = typeName.IndexOf('.');
+        string root = dot > 0 ? typeName.Substring(0, dot) : typeName;
         return root.Length > 2 && !Runner.SharedNamespaces.Contains(root) ? root : null;
     }
 
@@ -226,7 +229,12 @@ internal sealed class CrashGuard
             var keptOn = new HashSet<string>(CrashText.ReadLines(Path.Combine(dir, KeelNames.KeepFile)).Select(l => l.Trim()));
             PluginEntry culprit = Explain(plugins, caughtStack, note);
             if (culprit != null && hold && !keptOn.Contains(culprit.Guid))
-                held[culprit.Guid] = (Stamp(culprit.Dll), $"The last game ended unexpectedly {culpritHow}.");
+                held[culprit.Guid] = (Stamp(culprit.Dll) + PreparedStamp(culprit.Guid), $"The last game ended unexpectedly {culpritHow}.");
+            // A preparer has no plugin of its own: its line is keyed by its id and bound to its file's SHA-256 (see HeldPreparer).
+            // The player's keep-on answer in the watcher's window covers it as it covers a mod.
+            string preparerKey = CrashText.PreparerKeyPrefix + Previous.Preparer;
+            if (preparerBlamed && hold && !keptOn.Contains(preparerKey))
+                held[preparerKey] = (Previous.PreparerSha256, "The last game ended unexpectedly while it was preparing DLLs.");
         }
         else
         {
@@ -250,6 +258,7 @@ internal sealed class CrashGuard
     public string QuietNote;
 
     private string culpritHow;      // how Explain pinned the crash on its culprit
+    private bool preparerBlamed;    // Explain pinned the crash on the preparer of the journal's "prepare" mark
 
     // The crash in words (note, Short, Keel-crash.txt) and the mod it is pinned on: the one Keel was loading or starting, else the
     // one whose code is on the stack; null when Keel cannot tell.
@@ -257,6 +266,17 @@ internal sealed class CrashGuard
     {
         string block = !string.IsNullOrWhiteSpace(caughtStack) ? caughtStack : CrashText.CrashBlock(CrashText.ReadAll(playerPrev));
         string where = Previous.Scene != null ? $" (last scene: {Previous.Scene})" : "";
+        // Inside a preparer's call: the preparer is the cause only when nothing else ran, or its code is on top of the stack (the
+        // game and its running mods draw frames during a worker call). Otherwise the usual blame below applies.
+        preparerBlamed = CrashText.OnPreparer(Previous, block, Blamable(plugins).Select(RootOf).ToList());
+        if (preparerBlamed)
+        {
+            WriteCrashFile(block, null);
+            Short = $"Last game crashed: preparer {Previous.Preparer}";
+            string stops = Previous.PreparerFailClosed ? " It says the mods must not start without it, so while it is held no plugin from the mod folders starts." : "";
+            note($"The last game did not end normally{where}, while the preparer {Previous.Preparer} was preparing DLLs, so it is held until its file changes.{stops} Details: {KeelNames.CrashFile}.");
+            return null;
+        }
         PluginEntry culprit = Previous.Guid != null ? plugins.FirstOrDefault(p => p.Guid == Previous.Guid) : null;
         culpritHow = culprit == null ? null : Previous.Step == "load" ? "while Keel was loading it" : "while Keel was starting it";
         if (culprit == null)
@@ -264,6 +284,8 @@ internal sealed class CrashGuard
             culprit = Blame(block, plugins);
             culpritHow = "with its code on the crash's stack";
         }
+        if (culprit != null && Previous.Prepared.TryGetValue(culprit.Guid, out var image))
+            culpritHow = $"loaded as prepared by {image.by}, {culpritHow}";
         WriteCrashFile(block, culprit);
         if (culprit != null)
         {
@@ -279,7 +301,10 @@ internal sealed class CrashGuard
             loading = $" It was loading {Path.GetFileName(packFile)} from mod folder {packFolder} just before.";
         }
         string detail = CrashText.CrashLine(block);
-        note($"The last game did not end normally{where}, and Keel cannot tell for certain which mod did it{(detail != null ? $" ({detail})" : "")}.{loading}{CrashText.ActivityHint(Previous)} Details: {KeelNames.CrashFile}.");
+        string during = Previous.Step == "prepare"
+            ? $" It happened while the preparer {Previous.Preparer} was working, but its code is not on the crash's stack, so Keel does not hold it."
+            : "";
+        note($"The last game did not end normally{where}, and Keel cannot tell for certain which mod did it{(detail != null ? $" ({detail})" : "")}.{during}{loading}{CrashText.ActivityHint(Previous)} Details: {KeelNames.CrashFile}.");
         return null;
     }
 
@@ -295,24 +320,81 @@ internal sealed class CrashGuard
         return held;
     }
 
-    // Keeps the held mods out (when hold is on) and returns the lines of the hold list that stay.
+    // The SHA-256 of the image a preparer made for the mod in the last session, as the hold stamp carries it ("|" + hash), or "".
+    private string PreparedStamp(string guid) => Previous.Prepared.TryGetValue(guid, out var image) ? "|" + image.sha256 : "";
+
+    // Keeps the held mods out (when hold is on) and returns the lines of the hold list that stay. A mod held as a prepared image
+    // is decided once the preparers have run (HoldPrepared): only then is its image known.
     private List<string> HoldOut(IReadOnlyCollection<PluginEntry> plugins, Dictionary<string, (string stamp, string reason)> held, bool hold)
     {
         var keep = new List<string>();
         foreach (KeyValuePair<string, (string stamp, string reason)> h in held)
         {
             PluginEntry p = plugins.FirstOrDefault(x => x.Guid == h.Key);
-            if (p != null && Stamp(p.Dll) != h.Value.stamp)
+            int bar = h.Value.stamp.IndexOf('|');
+            if (p != null && Stamp(p.Dll) != (bar < 0 ? h.Value.stamp : h.Value.stamp.Substring(0, bar)))
                 continue;   // the mod was updated: it gets another chance
             keep.Add($"{h.Key}\t{h.Value.stamp}\t{h.Value.reason}");   // with no mod (its folder is off for now) the hold stays too
-            if (p != null && hold && p.State == PluginState.Pending)
-            {
-                p.Stop(PluginState.NotStarted, h.Value.reason + " Keel keeps it out so the game starts, until the mod is updated. To try it anyway, use 'Let held mods run' in this window.");
-                HeldActive = true;
-            }
+            if (p != null && hold && p.State == PluginState.Pending && bar < 0)
+                KeepOut(p, h.Value.reason);
         }
         return keep;
     }
+
+    private void KeepOut(PluginEntry p, string reason)
+    {
+        p.Stop(PluginState.NotStarted, reason + " Keel keeps it out so the game starts, until the mod is updated. To try it anyway, use 'Let held mods run' in this window.");
+        HeldActive = true;
+    }
+
+    /// <summary>
+    /// After the preparers: a mod held because its prepared image took the game down stays out while that same image is prepared
+    /// again; a new image (a new preparer release) releases it. Loaded as published this time, the line stays and the mod runs.
+    /// </summary>
+    public void HoldPrepared(IReadOnlyCollection<PluginEntry> plugins, bool hold)
+    {
+        Dictionary<string, (string stamp, string reason)> held = ReadHeld();
+        bool changed = false;
+        foreach (KeyValuePair<string, (string stamp, string reason)> h in held.ToList())
+        {
+            PluginEntry p = plugins.FirstOrDefault(x => x.Guid == h.Key);
+            if (p == null || p.PreparedSha256 == null || h.Value.stamp.IndexOf('|') < 0)
+                continue;
+            if (Stamp(p.Dll) + "|" + p.PreparedSha256 != h.Value.stamp)
+            {
+                held.Remove(h.Key);
+                changed = true;
+            }
+            else if (hold && p.State == PluginState.Pending)
+                KeepOut(p, h.Value.reason);
+        }
+        if (changed)
+            SaveHeld(Lines(held));
+    }
+
+    /// <summary>
+    /// Why a preparer is held after a crash in its call, or null. The hold is released (its line removed) when the preparer's file
+    /// is another one now; with <paramref name="hold"/> off it is only kept.
+    /// </summary>
+    public string HeldPreparer(string id, string sha256, bool hold)
+    {
+        Dictionary<string, (string stamp, string reason)> held = ReadHeld();
+        if (!held.TryGetValue(PreparerPass.HeldKeyPrefix + id, out var h))
+            return null;
+        if (!string.Equals(h.stamp, sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            held.Remove(PreparerPass.HeldKeyPrefix + id);
+            SaveHeld(Lines(held));
+            return null;
+        }
+        if (!hold)
+            return null;
+        HeldActive = true;
+        return h.reason + " Keel keeps it out until its file changes. To try it anyway, use 'Let held mods run' in the report window.";
+    }
+
+    private static List<string> Lines(Dictionary<string, (string stamp, string reason)> held) =>
+        held.Select(h => $"{h.Key}\t{h.Value.stamp}\t{h.Value.reason}").ToList();
 
     private void SaveHeld(List<string> keep)
     {

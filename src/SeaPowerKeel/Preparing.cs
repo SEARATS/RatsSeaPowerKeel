@@ -20,6 +20,7 @@ namespace SeaPowerKeel;
 internal sealed class PreparerPass
 {
     public const int ContractVersion = 1;
+    public const string HeldKeyPrefix = CrashText.PreparerKeyPrefix;
 
     public List<PreparerDecl> Declared = new();
     public List<PluginEntry> Plugins = new();       // the pass's new entries only
@@ -28,6 +29,8 @@ internal sealed class PreparerPass
     public bool Reload;
     public Dictionary<string, string> Trusted = new(StringComparer.OrdinalIgnoreCase);     // preparer id -> SHA-256 of its file
     public HashSet<string> Disabled = new(StringComparer.OrdinalIgnoreCase);
+    public CrashGuard Crash;
+    public bool HoldCrashers = true;
     public Func<string, Assembly> Load = Assembly.LoadFrom;
     public Func<string, string> IndexedPath = _ => null;     // Runner's library index: assembly name -> path
     public Action<string, string> SetIndex = (_, _) => { };  // null path: out of the index
@@ -218,6 +221,8 @@ internal sealed class PreparerPass
                 p.NotRunning = listed ? "its file changed since it was trusted" : "it is not trusted yet";
             else if (FileHash.Sha256(decl.Dll) != decl.Sha256)
                 p.NotRunning = "its file changed since Keel scanned it";
+            else if (Crash?.HeldPreparer(decl.Id, decl.Sha256, HoldCrashers) is { } held)
+                p.NotRunning = "held after a crash: " + held;
             else if (LoadedFrom(decl.AssemblyName) is { } elsewhere && !SamePath(elsewhere, decl.Dll))
                 p.NotRunning = $"an assembly named {decl.AssemblyName} is already loaded from {elsewhere}";
             else
@@ -247,6 +252,7 @@ internal sealed class PreparerPass
     private void BeginPass(Preparer p)
     {
         p.Watch.Start();
+        Crash?.Mark("prepare", Mark(p, frames: false));
         try
         {
             var pass = new Dictionary<string, object>
@@ -269,9 +275,14 @@ internal sealed class PreparerPass
         }
         finally
         {
+            Crash?.Mark("done", "");
             p.Watch.Stop();
         }
     }
+
+    // The crash journal's "prepare" detail: with frames, the game (and its running mods) went on while the preparer worked.
+    private static string Mark(Preparer p, bool frames) =>
+        CrashText.PreparerMark(p.Decl.Id, p.Decl.Sha256, CrashGuard.RootOf(p.Decl.TypeName), frames, p.Decl.FailClosed);
 
     private Dictionary<string, object> Facts(Preparer p, Dll d) => new()
     {
@@ -293,6 +304,7 @@ internal sealed class PreparerPass
     private IEnumerable<object> Ask(Preparer p, Dll d, Outcome o)
     {
         Dictionary<string, object> facts = Facts(p, d);
+        Crash?.Mark("prepare", Mark(p, frames: !Blocking()));
         p.Watch.Start();
         var limit = Stopwatch.StartNew();
         Task<object> task = Task.Run(() => p.Prepare.Invoke(p.Instance, new object[] { facts }));
@@ -304,8 +316,10 @@ internal sealed class PreparerPass
                 yield return null;
         }
         p.Watch.Stop();
-        // A worker that did not answer cannot be stopped and may still run: none of this preparer's answers of the pass are used
-        // (Validate).
+        // A worker that did not answer cannot be stopped and may still run: its "prepare" mark stays open, so a crash it causes is
+        // still read as inside the call, and none of this preparer's answers of the pass are used (Validate).
+        if (task.IsCompleted)
+            Crash?.Mark("done", "");
         string failed = null;
         if (!task.IsCompleted)
         {
@@ -515,6 +529,7 @@ internal sealed class PreparerPass
                     e.PreparedBy = p.Label;
                     e.PreparedSha256 = sha;
                     e.PreparedAudit = o.Audit;
+                    Crash?.Mark("prepared", $"{e.Guid}\t{sha}\t{p.Label}");
                 }
                 p.Prepared++;
                 Log($"{file} ({d.Folder?.Label}) prepared by {p.Label}{audit}; image SHA-256 {sha}, from {image}");
