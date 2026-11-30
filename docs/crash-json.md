@@ -9,7 +9,7 @@ The crash as fields, for the R.A.T.S. feedback board (hub.sewerlabs.dev), so it 
   - by Keel at the next start (`CrashGuard`), for the same session
 - Removed again after a clean session, like `Keel-crash.txt`.
 - *Save logs* and *Send report* pack it (`BepInEx/Keel-crash.json` in the zip), only when it belongs to the session in the journal.
-- Code: `src/SeaPowerKeel/CrashJson.cs` (shared by Keel and the watcher), checks in the offline self-test.
+- Code: `src/SeaPowerKeel/Crash/CrashJson.cs` (shared by Keel and the watcher), checks in the offline self-test.
 
 ## Schema 1
 

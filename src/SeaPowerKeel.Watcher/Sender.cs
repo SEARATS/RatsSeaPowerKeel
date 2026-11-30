@@ -10,6 +10,8 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Reporting;
 
 namespace SeaPowerKeel;
 

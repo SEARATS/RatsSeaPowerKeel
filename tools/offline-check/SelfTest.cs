@@ -6,6 +6,14 @@ using System.Reflection;
 using System.Reflection.Emit;
 using AnchorChain;
 using SeaPowerKeel;
+using SeaPowerKeel.AcBridge;
+using SeaPowerKeel.Checks;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Reporting;
+using SeaPowerKeel.Running;
+using SeaPowerKeel.Startup;
+using SeaPowerKeel.UI;
 
 // Keel's own tests, run outside the game: dotnet run -c Release --project tools/offline-check -- --selftest <Managed> <BepInEx core>
 // The mods tested are classes of this very assembly (see the AnchorChain namespace below): the scanner reads DLLs through
@@ -520,7 +528,7 @@ internal static partial class SelfTest
         Check(CrashGuard.Blame("Crash!!!\n0x00 (Mono JIT code) SeaPower.GameMain:Update ()\nBetaMod.Hooks is mentioned but not a frame", mods) == null, "the game's frames and non-frame lines blame nobody");
         Check(CrashGuard.Blame("Crash!!!\n0x00 (Mono JIT code) NotBetaMod.Hooks:Run ()", mods) == null, "a longer name that ends the same is another mod");
 
-        string stack = "Crash: access violation (0xC0000005) in UnityPlayer.dll\n  at SeaPowerKeel.CrashCatcher.Compose (IntPtr p)\n  at UnityEngine.Diagnostics.Utils.ForceCrash (Int32 c)\n  at BetaMod.Hooks.Boom ()\n  at AlphaMod.Other.Run ()";
+        string stack = "Crash: access violation (0xC0000005) in UnityPlayer.dll\n  at SeaPowerKeel.Crash.CrashCatcher.Compose (IntPtr p)\n  at UnityEngine.Diagnostics.Utils.ForceCrash (Int32 c)\n  at BetaMod.Hooks.Boom ()\n  at AlphaMod.Other.Run ()";
         Check(CrashText.CrashLine(stack) == "access violation (0xC0000005) in UnityPlayer.dll", "the catcher's first line says what crashed and where");
         Check(CrashGuard.Blame(stack, mods) == b, "the catcher's stack names the mod highest on it, not Keel's own frames");
         Check(CrashText.CrashLine("Crash!!!") == null, "a block that is not the catcher's has no such line");
