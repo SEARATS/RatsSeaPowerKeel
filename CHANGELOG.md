@@ -4,6 +4,7 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it)
 - **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
   - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
   - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
