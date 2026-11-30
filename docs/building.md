@@ -42,6 +42,7 @@ dotnet run -c Release --project tools/offline-check -- --inicheck "<Managed>"
 | `src/SeaPowerKeel.Setup/` | `KeelSetup.exe` |
 | `src/SeaPowerKeel.Watcher/` | `KeelWatcher.exe`, the crash window |
 | `anchor-chain/`, `lib/` | Anchor Chain's source and library (MIT) |
+| `tests/SeaPowerKeel.Tests/` | Unit tests (xUnit) for the pure logic, folders as in `src/SeaPowerKeel/`; `dotnet test tests/SeaPowerKeel.Tests` |
 | `tools/` | Packaging, BepInEx download, offline check, loading-window preview |
 | `docs/` | Test plans and notes, loading window, code signing policy, [for mod authors](for-mod-authors.md) |
 | `workshop/` | Workshop page text and pictures |
