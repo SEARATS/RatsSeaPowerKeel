@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace SeaPowerKeel;
@@ -18,6 +19,30 @@ internal static class GameState
 
     /// <summary>The game build Keel runs on: the 3D globe map, the game's current main version. No other build is supported.</summary>
     public static string BuildName => "3D globe map";
+
+    // Steam records the player's selection in UserConfig. MountedConfig can still describe the previous build.
+    internal static string SteamBranchLabel(string gameRoot)
+    {
+        const string undetected = "Steam game branch version selection not detected";
+        try
+        {
+            string manifest = Path.Combine(gameRoot, "..", "..", $"appmanifest_{KeelNames.SteamAppId}.acf");
+            const string betaKey = @"""UserConfig""\s*\{[^{}]*?""BetaKey""\s*""(?<branch>[^""\r\n]*)""[^{}]*\}";
+            string branch = Regex.Match(File.ReadAllText(manifest), betaKey, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                .Groups["branch"].Value.Trim();
+            return branch.ToLowerInvariant() switch
+            {
+                "public" => "Default Public Version",
+                "stable" => "Public Beta",
+                "" => undetected,
+                _ => branch
+            };
+        }
+        catch (Exception)
+        {
+            return undetected;
+        }
+    }
 
     private static Type T(string name) => Type.GetType(name + ", Seapower-Scripts");
 

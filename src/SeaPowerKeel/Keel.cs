@@ -172,6 +172,11 @@ internal sealed partial class KeelHost : MonoBehaviour
         // The stub already logged these; here they only reach the report.
         if (AppDomain.CurrentDomain.GetData(KeelNames.PreloaderNotesSlot) is string[] preloaders)
             notes.AddRange(preloaders);
+        // Which game build and Steam branch a player is on, for reports (PR 34). The hash is GameBuild's, read once for both.
+        string branch = GameState.SteamBranchLabel(Paths.GameRootPath);
+        string assemblyHash = gameBuild.Sha256;
+        log.LogInfo($"Detected Sea Power game version: {Application.version} - {branch}");
+        log.LogInfo($"{MethodSnapshot.AssemblyFile} SHA-256: {(string.IsNullOrEmpty(assemblyHash) ? "unavailable" : assemblyHash)}");
         string hello = $"{Keel.Name} {Keel.Version} (stub {StubVersion}) on the {GameState.BuildName}, from {OwnPath}";
         log.LogInfo(hello);
         Window?.KeelStarted(Keel.Version, hello);

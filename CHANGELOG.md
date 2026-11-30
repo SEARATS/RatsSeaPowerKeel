@@ -7,6 +7,8 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
 - **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
 - **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
   - why: the old video showed the old name; Linux players had no video
+- **The log names the game build and Steam branch** (PR #34 by lukexcom): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
+  - why: a report shows at once whether a player is on a beta or an old build
 - **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
 - **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
   - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
