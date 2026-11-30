@@ -45,7 +45,7 @@ Everything Keel does, in full. The short list is in the [README](../README.md).
 - *Save logs* (crash window and report window) makes one zip of all logs on your Desktop, ready for a bug report. The logs contain file paths, so also your Windows user name.
 - *Send report*, next to *Save logs*:
   - packs the same logs with your Windows user name replaced by `%USERNAME%` in every path
-  - shows the file list and asks *Send logs to the R.A.T.S. developer?*, with room for a short note
+  - shows the file list and asks *Send logs to the Keel developers?*, with room for a short note
   - sends only on *Send*, to the R.A.T.S. feedback board, where only the developer can open it
   - gives you a report number to mention in a post; no account needed
   - shows the board's answer under the number: a known problem and the version that fixes it, or a new one

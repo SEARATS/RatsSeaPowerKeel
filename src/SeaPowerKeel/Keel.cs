@@ -49,6 +49,15 @@ public static class Keel
     public static void SetReportOpen(bool open) => KeelHost.Current?.SetReportOpen(open);
     public static string GetReport() => KeelHost.Current?.ReadReport() ?? "";
 
+    /// <summary>
+    /// For a mod with a preparation DLL (<c>[Keel] Prepare=</c> in its _info.ini): finishes when its preparation is done, failed
+    /// or was skipped. Already finished for a folder without one. Yield until it completes before using prepared data.
+    /// </summary>
+    public static Task WhenPrepared(string modFolder) => Preparation.For(modFolder);
+
+    /// <summary>A mod that draws its own start-up progress calls this: Keel's loading window steps aside and comes back as the summary.</summary>
+    public static void HandOffStartupWindow() => Loading.LoadingWindow.ExternalProgress = true;
+
     private static ManualLogSource log;
     /// <summary>Keel's one log source; every part of Keel writes through it.</summary>
     internal static ManualLogSource Log => log ??= BepInEx.Logging.Logger.CreateLogSource(Name);
@@ -128,6 +137,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     private readonly List<string> notes = new();
     private bool done;
     private readonly List<SkippedDll> skippedDlls = new();
+    private GameBuild gameBuild;
     private float noticeUntil;
     private bool showWindow;
     private Rect window;                         // sized and centred by OnGUI when it opens
@@ -139,6 +149,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     private void Awake()
     {
         Current = this;
+        gameBuild = new GameBuild(Application.version, Paths.ManagedPath);
         log = Keel.Log;
         config = new ConfigFile(Path.Combine(Paths.ConfigPath, Takeover.ConfigFile), true);
         BindSettings(config);
@@ -158,6 +169,9 @@ internal sealed partial class KeelHost : MonoBehaviour
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
         reportPath = Path.Combine(Paths.BepInExRootPath, KeelNames.ReportFile);
         Loading.LoadingWindow.Start(config, log);      // first, so it opens before the slow steps that follow (see docs/loading-window.md)
+        // The stub already logged these; here they only reach the report.
+        if (AppDomain.CurrentDomain.GetData(KeelNames.PreloaderNotesSlot) is string[] preloaders)
+            notes.AddRange(preloaders);
         string hello = $"{Keel.Name} {Keel.Version} (stub {StubVersion}) on the {GameState.BuildName}, from {OwnPath}";
         log.LogInfo(hello);
         Window?.KeelStarted(Keel.Version, hello);
@@ -371,7 +385,7 @@ internal sealed partial class KeelHost : MonoBehaviour
         // The early scan is used when it saw the same folders (the usual case), so no DLL is read twice.
         var watch = Stopwatch.StartNew();
         Keel.Plugins.AddRange(scan?.UseFor(enabled, Warn, skippedDlls)
-                              ?? Scanner.Scan(enabled, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
+                              ?? Scanner.Scan(enabled, gameBuild, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
         log.LogInfo($"Found {Keel.Plugins.Count} plugin(s) in {Keel.Plugins.Select(p => p.Dll).Distinct().Count()} DLL(s) ({watch.ElapsedMilliseconds} ms).");
         Window?.Found(Keel.Plugins.Count);
         foreach (SkippedDll d in skippedDlls)
@@ -416,7 +430,9 @@ internal sealed partial class KeelHost : MonoBehaviour
         try
         {
             disk = ModFolders.FromDisk();
-            scan = EarlyScan.Of(disk.Where(f => f.Enabled).ToList(), Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
+            List<ModFolder> enabled = disk.Where(f => f.Enabled).ToList();
+            StartPreparations(enabled);
+            scan = EarlyScan.Of(enabled, gameBuild, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
         }
         catch (Exception ex)
         {
@@ -424,10 +440,25 @@ internal sealed partial class KeelHost : MonoBehaviour
             scan = null;
             return null;
         }
+        PrepareChecks(scan.Plugins);
         if (!scan.Plugins.Any(p => p.StartEarly && p.State == PluginState.Pending))
             return null;
         log.LogInfo("A mod asked to start early: Keel takes the mod list from usersettings.ini now instead of waiting for the game's.");
         return disk;
+    }
+
+    // The mods' preparation DLLs (see Preparation) start first, before the scan: they get the whole splash for their work.
+    private void StartPreparations(List<ModFolder> enabled)
+    {
+        try
+        {
+            Preparation.Start(enabled, Paths.BepInExRootPath, Application.streamingAssetsPath, Application.version,
+                holdCrashers.Value, Loading.LoadingWindow.ReportPreparation, log.LogInfo, log.LogWarning).ForEach(Warn);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning($"Mods cannot prepare startup data this start: {ex.Message}");
+        }
     }
 
     // A mod asked for a blocking start (BlockingStart): it starts right before the game's first load screen (see LoadScreenGate),
@@ -517,7 +548,7 @@ internal sealed partial class KeelHost : MonoBehaviour
 
     private Runner NewRunner(List<ModFolder> enabled)
     {
-        var runner = new Runner(log, gameObject, enabled);
+        var runner = new Runner(log, gameObject, enabled, skippedDlls);
         if (keelLog != null)
             keelLog.OwnerOf = runner.OwnerOf;
         // Unity hands exceptions to BepInEx without saying which mod threw; Keel adds a line that does, with the stack trace,
@@ -729,7 +760,6 @@ internal sealed partial class KeelHost : MonoBehaviour
         var fresh = new List<PluginEntry>();
         if (added.Count > 0)
         {
-            liveRunner.AddFolders(added);
             pass.Running = new HashSet<string>(Keel.Plugins.Where(p => ReportFormat.IsRunning(p.State)).Select(p => p.Guid));
             fresh = ScanAdded(added, pass.Running);
             RuleAnchorChain(now, liveRunner);
@@ -775,7 +805,11 @@ internal sealed partial class KeelHost : MonoBehaviour
     // Folders switched on in the Mods menu: their plugins, minus those already running and those switched off earlier in this game.
     private List<PluginEntry> ScanAdded(List<ModFolder> added, HashSet<string> running)
     {
-        List<PluginEntry> fresh = Scanner.Scan(added, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
+        var scanSkipped = new List<SkippedDll>();
+        List<PluginEntry> fresh = Scanner.Scan(added, gameBuild, Warn, scanSkipped, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
+        skippedDlls.RemoveAll(old => added.Any(folder => SameFolder(folder, old.Folder)));
+        skippedDlls.AddRange(scanSkipped);
+        liveRunner.AddFolders(added, scanSkipped);
         foreach (PluginEntry p in fresh)
         {
             if (running.Contains(p.Guid))
@@ -970,12 +1004,29 @@ internal sealed partial class KeelHost : MonoBehaviour
     private Preflight keptPreflight;
     private HistoryPreflight keptHistory;
     private readonly Dictionary<string, Preflight.Result> keptResults = new(StringComparer.OrdinalIgnoreCase);
+    private PreparedPreflight preparedChecks;
+    private readonly List<(string Dll, string State)> splashChecks = new();     // per Check step: what each DLL's splash check gave
+
+    private void PrepareChecks(IEnumerable<PluginEntry> plugins)
+    {
+        if (versionCheck.Value == "Off")
+            return;
+        var files = plugins.Where(p => p.State == PluginState.Pending)
+            .OrderByDescending(p => p.BlockingStart).ThenByDescending(p => p.StartEarly)
+            .GroupBy(p => p.Dll, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Dll: g.Key, Compatibility: g.First().Folder?.InfoLines ?? [])).ToArray();
+        if (files.Length != 0)
+            preparedChecks = new PreparedPreflight(Paths.ManagedPath, Paths.BepInExAssemblyDirectory, Application.version, files);
+    }
 
     private IEnumerator Check(Func<PluginEntry, bool> only = null, bool keep = false)
     {
         string mode = versionCheck.Value;
         if (mode == "Off")
+        {
+            StopPreparingChecks();
             yield break;
+        }
         Preflight preflight = keptPreflight;
         try
         {
@@ -983,6 +1034,7 @@ internal sealed partial class KeelHost : MonoBehaviour
         }
         catch (Exception ex)
         {
+            StopPreparingChecks();
             Warn($"Game version check unavailable: {ex.Message}");
             yield break;
         }
@@ -996,8 +1048,10 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             List<IGrouping<string, PluginEntry>> dlls = Keel.Plugins.Where(p => p.State == PluginState.Pending && (only == null || only(p))).GroupBy(p => p.Dll).ToList();
             var checks = new Dictionary<string, (string Declared, string[] Warnings)>(StringComparer.OrdinalIgnoreCase);
+            splashChecks.Clear();
             foreach (IGrouping<string, PluginEntry> dll in dlls)
                 yield return CheckDll(preflight, history, dll, appVersion, checks);
+            LogSplashChecks();
             foreach (IGrouping<string, PluginEntry> dll in dlls)
             {
                 if (!keptResults.TryGetValue(dll.Key, out Preflight.Result r) || !checks.TryGetValue(dll.Key, out var check))
@@ -1018,8 +1072,27 @@ internal sealed partial class KeelHost : MonoBehaviour
                     log.LogInfo($"Index of the game's type names for by-name lookups: {preflight.IndexMs} ms.");
                 preflight.Dispose();
                 keptResults.Clear();
+                StopPreparingChecks();
             }
         }
+    }
+
+    // Whether the checks made during the splash were used is otherwise invisible (test 2026-11-30 could not tell).
+    private void LogSplashChecks()
+    {
+        if (splashChecks.Count == 0)
+            return;
+        int used = splashChecks.Count(c => c.State == "used");
+        var others = splashChecks.Where(c => c.State != "used").GroupBy(c => c.State)
+            .Select(g => $"{g.Key}: {string.Join(", ", g.Select(c => c.Dll))}").ToList();
+        log.LogInfo($"Game version check: {used} of {splashChecks.Count} DLL(s) used the check made during the splash" +
+                    (others.Count == 0 ? "." : $"; checked again ({string.Join("; ", others)})."));
+    }
+
+    private void StopPreparingChecks()
+    {
+        preparedChecks?.Discard();
+        preparedChecks = null;
     }
 
     // One DLL of a Check step. The method history scan reads the whole game assembly the first time, so it runs on a worker and
@@ -1039,6 +1112,16 @@ internal sealed partial class KeelHost : MonoBehaviour
         catch (Exception ex)
         {
             log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
+        }
+        string state = null;
+        Preflight.Result ready = preparedChecks?.Take(dll.Key, baselines.Length == 0, out state);
+        if (state != null)
+            splashChecks.Add((Path.GetFileName(dll.Key), state));
+        if (ready != null)
+        {
+            keptResults[dll.Key] = ready;
+            checks[dll.Key] = (declared, []);
+            yield break;
         }
         Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, dll.Key, baselines));
         while (task != null && !task.IsCompleted)
@@ -1154,6 +1237,9 @@ internal sealed partial class KeelHost : MonoBehaviour
 
     private string ReportText()
     {
+        // Helpers fail on the worker during the splash; their notes join the main thread's here, where the report is made.
+        while (Preparation.Failures.TryDequeue(out string failed))
+            notes.Add(failed);
         string text = Report.Text(Keel.Plugins, Header(), notes, skippedDlls);
         if (news is { Count: > 0 })
             text += Environment.NewLine + "WHAT'S NEW SINCE THE LAST START" + Environment.NewLine + WhatsNew.Text(news).Replace("\n", Environment.NewLine);
