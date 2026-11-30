@@ -8,14 +8,14 @@ This file is the plan and lives here on GitHub. It is discussed in Discord: one 
 - [x] Keel's loading window counts mods with errors again (0.7.0)
 - [x] No flat-map warning for mods' other-map builds on 0.9.x (0.7.0)
 - [x] Anchor Chain 1.2.0's FindFile works under Keel (0.7.0)
-- [ ] Install without an exe, with the by-hand and Linux steps 
-- [ ] An install video for the by-hand way
-- [ ] Every release links its VirusTotal results; the GitHub release carries the same files and the source
-- [ ] Every release lists a SHA-256 checksum per file, so anyone can check the download and compare it with their own build
+- [x] Install without an exe, with the by-hand and Linux steps ([install](../install.md), merged, next release)
+- [x] An install video for the by-hand way ([by hand](https://youtu.be/zgh4juVfNAw), [Linux](https://youtu.be/m3LcgFdr7NY))
+- [x] Every release links its VirusTotal results; the GitHub release carries the same files and the source
+- [x] Every release lists a SHA-256 checksum per file, so anyone can check the download and compare it with their own build
 
 ## Wave 1: small wins
 
-- [ ] Mod Manager Restart keeps the launch options (Linux loses `WINEDLLOVERRIDES`, Keel issue #4)
+- [x] Mod Manager Restart keeps the launch options (Linux loses `WINEDLLOVERRIDES`, Keel issue #4; PR #18, next release)
 - [ ] Start with the first partner mods ([partner-mods](partner-mods.md)): each one runs under Keel, and its author says what it needs
 - [ ] A Tester role in Discord: players who try a Keel build before it ships, named in the release post if they want
 - [ ] Contributors listed in Keel's README credits and in its report window
@@ -35,7 +35,7 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
 - [ ] Conflict finder: the report names two mods patching the same game method 
 - [ ] Per-mod start and frame cost in the report; safe start (game + Keel only) 
 - [ ] Declared dependencies and a load order Keel sorts itself 
-- [ ] Early start before the load screen (Keel PR #2 by agm-114, Anchor Chain issue #32)
+- [x] Early start before the load screen (`StartEarly` 0.5.0, `BlockingStart` PR #9, splash preparation PR #16 by agm-114, Anchor Chain issue #32)
 - [ ] Compatibility list: which known mods run on which game build under Keel, filled from Keel's reports (with consent)
 - [ ] Safety check at load: the report lists what each mod's code can reach (start programs, the network, files outside
   the game and its save folder, the registry, code loaded from bytes), and Keel asks once before such a mod starts the
