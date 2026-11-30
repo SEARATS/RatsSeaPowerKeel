@@ -4,6 +4,9 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
+- **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
+  - why: the old video showed the old name; Linux players had no video
 - **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
 - **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
   - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`

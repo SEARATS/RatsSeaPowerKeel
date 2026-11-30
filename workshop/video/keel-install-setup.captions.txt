@@ -1,0 +1,9 @@
+# id<TAB>text. Cards: 'title | subtitle'. Captions: at most two lines.
+X1	Install Keel with KeelSetup | On a clean game, in one click
+X2	1 · Subscribe to Keel on the Steam Workshop
+X3	2 · Open Keel's Workshop folder, run KeelSetup.exe, click Install. It adds BepInEx if it is missing
+X4	3 · Start Sea Power, tick Keel and your mods in the Mod Manager, Accept
+X5	Restart once. Keel's loading window counts every mod; problems show on the Keel card
+X6	Ctrl+Shift+K opens the full report: every mod, and why one did not start
+X7	Keel: the further development of Anchor Chain | It can replace Alpine's Mod Loader, but not every Alpine mod may work
+END	That is all, dismissed Captains | Ctrl+Shift+K shows Keel's report · R.A.T.S. mods also need R.A.T.S. Rigging
