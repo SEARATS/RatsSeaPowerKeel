@@ -99,6 +99,7 @@ internal static partial class SelfTest
             PatchGuard();
             CrashGuardChecks(tmp);
             PreparerChecks.Run(tmp, managed, core, Check);
+            PreparerChecks.Texts(Check);
             PreventionChecks(tmp, managed, core);
             SetupChecks(tmp);
             WhatsNewChecks(tmp);
