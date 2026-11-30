@@ -30,6 +30,7 @@ public class Stub : BaseUnityPlugin
             const BindingFlags preloadFlags = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
             Action<string> report = Logger.LogInfo;
             var candidates = new List<(string path, Version version, ModFolder folder)>();
+            var failed = new List<string>();      // for Keel's report: a log line alone was missed (test 2026-11-30)
             foreach (ModFolder folder in enabled)
             {
                 foreach (string path in FindPreloaders(folder.Path).Concat(ModFolders.FindFile(folder.Path, LoaderFile)))
@@ -53,12 +54,16 @@ public class Stub : BaseUnityPlugin
                     }
                     catch (Exception ex)
                     {
-                        Logger.LogWarning(isKeel
+                        string why = isKeel
                             ? $"Not a usable {LoaderFile}: {path} ({ex.Message})"
-                            : $"Preloader {name} failed in {folder.Label}. {ex.GetBaseException().Message}");
+                            : $"Preloader {name} failed in {folder.Label}. {ex.GetBaseException().Message}";
+                        Logger.LogWarning(why);
+                        if (!isKeel)
+                            failed.Add(why);
                     }
                 }
             }
+            AppDomain.CurrentDomain.SetData(KeelNames.PreloaderNotesSlot, failed.ToArray());
             if (candidates.Count == 0)
             {
                 bool off = folders.Any(f => !f.Enabled && ModFolders.FindFile(f.Path, LoaderFile).Any());
