@@ -12,6 +12,12 @@ namespace SeaPowerKeel;
 internal static class Preparation
 {
     public const string InfoKey = "Prepare";
+
+    /// <summary>The helper that was running when the last game ended (from Keel-prepare.txt at this start), or null; CrashGuard names it.</summary>
+    internal static string CrashedHelper { get; private set; }
+
+    /// <summary>Failed helpers, from the worker; Keel moves them into the report's notes (a log line alone was missed, test 2026-11-30).</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentQueue<string> Failures = new();
     private static volatile IReadOnlyDictionary<string, Job> jobsByFolder = new Dictionary<string, Job>();
 
     private class Job(string dll)
@@ -39,7 +45,7 @@ internal static class Preparation
     {
         var notes = new List<string>();
         string stateFile = Path.Combine(bepInExRoot, KeelNames.PrepareFile);
-        Dictionary<string, string> held = ReadHeld(stateFile, hold, notes);
+        Dictionary<string, string> held = ReadHeld(stateFile, hold);
         ModFolder[] enabled = folders.Where(f => f.Enabled).ToArray();
         var byFolder = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
         var queue = new List<Job>();
@@ -108,7 +114,9 @@ internal static class Preparation
         }
         catch (Exception ex)
         {
-            warn($"Startup preparation failed for {name} ({job.Dll}). {ex.Message}");
+            string failed = $"Startup preparation failed for {name} ({job.Dll}). {ex.Message}";
+            warn(failed);
+            Failures.Enqueue(failed);
         }
         finally
         {
@@ -154,7 +162,7 @@ internal static class Preparation
         || reference.StartsWith("SeaPowerKeel", StringComparison.OrdinalIgnoreCase)
         || reference is "Assembly-CSharp" or "Seapower-Scripts" or "Noesis.NoesisGUI" or "BepInEx" or "0Harmony";
 
-    private static Dictionary<string, string> ReadHeld(string path, bool hold, List<string> notes)
+    private static Dictionary<string, string> ReadHeld(string path, bool hold)
     {
         var held = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in CrashText.ReadLines(path))
@@ -162,8 +170,9 @@ internal static class Preparation
             string[] parts = line.Split('\t');
             if (parts.Length != 3)
                 continue;
+            // The crash note (CrashGuard) names it; a second note here said the same.
             if (parts[0] == "running")
-                notes.Add($"The last game ended while {Path.GetFileName(parts[1])} was preparing startup data.");
+                CrashedHelper = parts[1];
             if (hold && parts[0] is "running" or "held")
                 held[parts[1]] = parts[2];
         }
