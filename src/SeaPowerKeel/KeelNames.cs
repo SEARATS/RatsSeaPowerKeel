@@ -10,6 +10,8 @@ internal static class KeelNames
     public const ulong AlpineWorkshopId = 3832006068;          // Alpine's Mod Loader: a mod loader, not a pack
     public const string AlpineGuid = "alpine.seapower.modloader";
     public const string StubGuid = "dev.sewerlabs.seapowerkeel.stub";
+    /// <summary>AppDomain data slot: the stub's preloader failures (string[]) for Keel's report; older stubs leave it empty.</summary>
+    public const string PreloaderNotesSlot = "dev.sewerlabs.seapowerkeel.preloader-notes";
 
     // The files Keel keeps in BepInEx\.
     public const string ReportFile = "Keel-report.txt";
@@ -28,10 +30,12 @@ internal static class KeelNames
     public const string PackOffFile = "Keel-packoff.txt";
     /// <summary>Written by the crash window: the player chose to keep this mod on.</summary>
     public const string KeepFile = "Keel-keep.txt";
+    /// <summary>Preparation DLLs running now, and those held after the game died while one ran (Preparation).</summary>
+    public const string PrepareFile = "Keel-prepare.txt";
 
     /// <summary>What a log bundle (Save logs, Send report) takes from BepInEx\, as file patterns.</summary>
     public static readonly string[] BundleFiles =
-        { "Keel-log*.txt", ReportFile, "Keel-crash*.txt", CrashJsonFile, JournalFile, ModsFile, HeldFile, WatcherFile, "LogOutput.log" };
+        { "Keel-log*.txt", ReportFile, "Keel-crash*.txt", CrashJsonFile, JournalFile, ModsFile, HeldFile, PrepareFile, WatcherFile, "LogOutput.log" };
 
     /// <summary>
     /// The game's folder in LocalLow (Player.log, CrashDiagnostics), named from Unity's company and product. Keel itself asks Unity
