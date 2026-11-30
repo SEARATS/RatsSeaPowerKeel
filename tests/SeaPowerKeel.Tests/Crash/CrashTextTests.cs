@@ -302,7 +302,7 @@ public class CrashTextTests
     [Fact]
     public void A_log_that_ends_with_the_shutdown_line_ended_normally()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         string shut = dir.Write("shut.log", "x\n" + CrashText.ShutdownLine + ".\n");
         string cut = dir.Write("cut.log", "x\nMod started\n");
 
@@ -314,7 +314,7 @@ public class CrashTextTests
     [Fact]
     public void A_shutdown_line_far_from_the_end_does_not_count()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         string log = dir.Write("old.log", CrashText.ShutdownLine + "\n" + new string('x', 5000));
 
         Assert.False(CrashText.LogEndedNormally(log));
@@ -323,7 +323,7 @@ public class CrashTextTests
     [Fact]
     public void A_session_without_crash_record_that_shut_down_is_closed_normally()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         string log = dir.Write("p.log", "x\n" + CrashText.ShutdownLine + "\n");
 
         Assert.True(CrashText.ClosedNormally("", log));
@@ -332,7 +332,7 @@ public class CrashTextTests
     [Fact]
     public void A_caught_stack_or_a_crash_in_the_log_is_not_a_normal_close()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         string crashed = dir.Write("c.log", "Crash!!!\n" + CrashText.ShutdownLine + "\n");
         string clean = dir.Write("p.log", CrashText.ShutdownLine + "\n");
 
@@ -343,7 +343,7 @@ public class CrashTextTests
     [Fact]
     public void ModName_prefers_the_info_ini_name_and_falls_back_to_the_folder()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         string named = dir.Folder("named");
         dir.Write("named\\_info.ini", "[Info]\nName=  Pretty Mod \n");
         string plain = dir.Folder("plain");
@@ -355,7 +355,7 @@ public class CrashTextTests
     [Fact]
     public void PreparingHelper_reads_the_running_line_and_is_null_without_the_file()
     {
-        using var dir = new TempDir();
+        using var dir = new TempFolder();
         Assert.Null(CrashText.PreparingHelper(dir.Path));
 
         dir.Write(KeelNames.PrepareFile, "done\told.dll\t5\nrunning\tHelper.dll\t7\n");
