@@ -1,0 +1,7 @@
+H1	Well then. Salveh fellow Rats and Captains! In this video I want to show you how to install Rats Keel by hand, without running any setup program.
+H2	Step one: subscribe to Rats Keel on the Steam Workshop. Start the game once, switch Keel on in the Mod Manager, accept, and close the game again.
+H3	Step two is BepInEx. On its GitHub release page, download the Windows x64 zip. The link is in the description.
+H4	Unzip it into the game folder, so winhttp dot dll and the BepInEx folder sit right next to Sea Power dot exe. Inside BepInEx, make a folder called plugins.
+H5	Step three: the starter file. In Keel's Workshop folder, open copy to BepInEx plugins, and copy Keel's stub into that plugins folder.
+H6	Step four: start the game. Keel puts the rest in place by itself. When the loading window slides into the corner, Keel has loaded.
+H7	Control, Shift, K opens the full report at any time. To undo it all, delete Keel's two files again.

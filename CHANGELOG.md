@@ -8,6 +8,24 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - why: a pack can keep other authors' mods working on a new game build without touching their files
   - runs only when the player trusts that exact file (`Loading.TrustedPreparers`); Keel checks every copy itself (same plugins, no new references, made for this game build) before it loads it
   - the report shows each preparer and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
+- **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
+- **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
+  - why: the old video showed the old name; Linux players had no video
+- **The log names the game build and Steam branch** (PR #34 by lukexcom): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
+  - why: a report shows at once whether a player is on a beta or an old build
+- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
+- **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
+  - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
+  - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
+  - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
+  - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
+  - a crash while a helper prepares is pinned on its mod: the crash window and the next start's note name it (they said no mod was to blame)
+  - a helper that fails and a standalone preloader that fails now show as notes in the report, not only in the log
+  - the splash checks are really used now: the early scan wrote `C:/.../StreamingAssets\Mod\x.dll`, the start asked with backslashes, so every DLL was checked a second time (version check 396 ms down to 19 ms in the test VM)
+  - the log says how many DLLs used the check made during the splash, and why the others were checked again
+- **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
+  - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
+  - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.
 - **New name: just Keel** (Steam title *Keel - Sea Power Mod Loader*): shown as Keel in the game, the Mods list, the cards, the report, window titles and message boxes
   - why: the loader is for every Sea Power modder, not only the R.A.T.S. mods
   - plugin ids, folders and DLL names stay, so nothing changes for installs
@@ -74,6 +92,10 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - a mod that merely called a patched game method no longer hides the mod whose patch broke
   - mods sharing one DLL can use their plugin ID as Harmony ID so Keel tells their patches apart
 - **The compatibility check reads Harmony's ref, out and pointer argument kinds** when matching overloads (false warning on UNREP's speed patch)
+- **Restart keeps the Linux launch options** (issue #4): under Proton, Keel's restart now starts the game inside Wine instead of through the steam link
+  - why: the steam link started it without `WINEDLLOVERRIDES`, so BepInEx and Keel did not load after a restart
+  - the restarted game no longer inherits Doorstop's `DOORSTOP_*` variables: with them Doorstop skipped the new game (also for installs outside Steam)
+  - on Windows a Steam install still restarts through Steam
 - **Every crash leaves `BepInEx\Keel-crash.json`** next to `Keel-crash.txt`, and *Save logs* / *Send report* pack it
   - the crash as fields: exception or native module and code, managed frames, the mod it is pinned on, Keel's step, the scene
   - why: the feedback board groups reports by these fields instead of guessing from log text
@@ -84,6 +106,8 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - only the mod's name goes out for that; offline or slow (4 s) means no hint
 - `Keel-mods.txt` (the watcher's list) carries each mod's version
 - 12 new self-test checks
+- Release packaging uses a compile-time Noesis reference generated from the SHA-256-pinned `Noesis.GUI` 4.0.1 NuGet package.
+  Sea Power supplies Noesis at runtime.
 
 ## 0.8.0 - 2026-11-21 - the loader only: the shared mod skeleton leaves, the 0.8.7 paths go
 
