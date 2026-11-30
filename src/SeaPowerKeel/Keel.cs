@@ -684,6 +684,7 @@ internal sealed partial class KeelHost : MonoBehaviour
             Crash = crash, HoldCrashers = holdCrashers.Value, Skipped = skippedDlls, Log = log.LogInfo,
             Load = liveRunner.LoadPreparer, IndexedPath = liveRunner.IndexedPath, SetIndex = liveRunner.SetIndex,
             Blocking = () => blockingNow, Pin = liveRunner.Pin,
+            ModsRunning = () => Keel.Plugins.Any(p => ReportFormat.IsRunning(p.State)),
         };
         foreach (object _ in run.Run())
             yield return null;
@@ -719,8 +720,12 @@ internal sealed partial class KeelHost : MonoBehaviour
             Claimed = PreparerPass.ClaimedIn(d, pass.Fresh, pass.Found.Libraries), Held = Math.Max(0, held - 1), FailClosed = d.FailClosed,
         }).ToList();
         GameMessage box = GameMessage.Open(PreparerText.Question(asks), "Trust", "Play without", "Later");
+        // The loading window says Keel waits for a click, not "still loading" (seen in the VM 2026-11-30).
+        if (box != null)
+            Loading.LoadingWindow.WaitingFor = "Keel asks about a preparer (in the game window)";
         while (box != null && box.IsOpen)
             yield return null;
+        Loading.LoadingWindow.WaitingFor = null;
         log.LogInfo($"Preparer question: {(box == null ? "the game could not show it" : box.Answer switch { 0 => "Trust", 1 => "Play without", _ => "Later" })} ({string.Join(", ", asking.Select(d => d.Id))}).");
         if (box?.Answer == 0)
             asking.ForEach(TrustPreparer);
@@ -744,7 +749,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         while (!done)
             yield return null;
         string by = string.Join(", ", modified.Select(p => p.PreparedBy).Concat(run.Declared.Select(d => d.Label)).Distinct());
-        GameMessage box = GameMessage.Open(PreparerText.After(by, modified.Count, run.Held, run.StopReason), "OK", "Report");
+        int stoppedHeld = run.Stopped ? plugins.Where(p => p.State == PluginState.NotStarted).Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() : 0;
+        GameMessage box = GameMessage.Open(PreparerText.After(by, modified.Count, run.Held, run.StopReason, stoppedHeld), "OK", "Report");
         while (box != null && box.IsOpen)
             yield return null;
         if (box?.Answer == 1)
@@ -779,7 +785,6 @@ internal sealed partial class KeelHost : MonoBehaviour
 
     private void DrawWaitingPreparers()
     {
-        GUILayout.Space(8);
         GUILayout.Label($"PREPARERS WAITING FOR YOUR OK  ({waitingPreparers.Count})", groupStyle);
         GUILayout.Label("A preparer may keep other mods' DLLs out and load its own adapted copies of DLLs it names. Trust only packs you know.", noteStyle);
         foreach ((PreparerDecl decl, bool trusted) in waitingPreparers.ToList())
@@ -792,6 +797,7 @@ internal sealed partial class KeelHost : MonoBehaviour
                 RowButton("Trust", 90, () => TrustPreparer(decl));
             GUILayout.EndHorizontal();
         }
+        GUILayout.Space(8);
     }
 
     // The check made during the splash, when it can stand for this DLL: never for a prepared one, which is checked as its image
@@ -2336,6 +2342,9 @@ internal sealed partial class KeelHost : MonoBehaviour
     // What's new, the plugins by group, the DLLs left out, inside the scroll view.
     private void DrawReportList()
     {
+        // First, above What's new: the player's decision is needed here (seen in the VM 2026-11-30: at the bottom nobody finds it).
+        if (waitingPreparers.Count > 0)
+            DrawWaitingPreparers();
         if (news is { Count: > 0 })
         {
             GUILayout.Label($"WHAT'S NEW SINCE THE LAST START  ({news.Count})", groupStyle);
@@ -2350,8 +2359,6 @@ internal sealed partial class KeelHost : MonoBehaviour
         }
         if (Keel.Plugins.Count == 0)
             GUILayout.Label(done ? "No mod with a plugin is switched on." : "", noteStyle);
-        if (waitingPreparers.Count > 0)
-            DrawWaitingPreparers();
         if (skippedDlls.Count > 0)
         {
             GUILayout.Space(8);
