@@ -10,8 +10,8 @@ This file is the plan and lives here on GitHub. It is discussed in Discord: one 
 - [x] Anchor Chain 1.2.0's FindFile works under Keel (0.7.0)
 - [x] Install without an exe, with the by-hand and Linux steps ([install](../install.md), merged, next release)
 - [x] An install video for the by-hand way ([by hand](https://youtu.be/zgh4juVfNAw), [Linux](https://youtu.be/m3LcgFdr7NY))
-- [ ] Every release links its VirusTotal results; the GitHub release carries the same files and the source
-- [ ] Every release lists a SHA-256 checksum per file, so anyone can check the download and compare it with their own build
+- [x] Every release links its VirusTotal results; the GitHub release carries the same files and the source
+- [x] Every release lists a SHA-256 checksum per file, so anyone can check the download and compare it with their own build
 
 ## Wave 1: small wins
 
