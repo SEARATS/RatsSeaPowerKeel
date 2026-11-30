@@ -97,6 +97,20 @@ internal static class Scanner
         return all;
     }
 
+    // Read as data like the opt-ins of ScanDll: the author's opt-out of prepared copies, a preparer the DLL declares (nothing of it
+    // runs before the player has trusted it, see Preparing), or the DLL as a library when it has no plugin.
+    private static void Record(AssemblyDefinition assembly, string dll, ModFolder folder, Action<string> warn, List<PluginEntry> result, ScanFindings findings, int order)
+    {
+        bool noPreparing = PreparerDecl.OptsOut(assembly);
+        result.ForEach(e => e.NoPreparing = noPreparing);
+        if (findings == null)
+            return;
+        if (PreparerDecl.Read(assembly, dll, folder, warn) is { } preparer)
+            findings.Preparers.Add(preparer);
+        else if (result.Count == 0)
+            findings.Libraries.Add(new LibraryDll { Path = dll, Folder = folder, AssemblyName = assembly.Name.Name, Order = order, NoPreparing = noPreparing });
+    }
+
     internal static List<PluginEntry> ScanDll(string dll, ModFolder folder, Action<string> warn, IAssemblyResolver resolver, ScanFindings findings = null, int order = 0)
     {
         var result = new List<PluginEntry>();
@@ -142,12 +156,7 @@ internal static class Scanner
                 entry.BlockingStart = dllBlocking;
                 result.Add(entry);
             }
-            // Read as data like the opt-ins above: nothing of a preparer runs before the player has trusted it (Preparing).
-            PreparerDecl preparer = findings == null ? null : PreparerDecl.Read(module.Assembly, dll, folder, warn);
-            if (preparer != null)
-                findings.Preparers.Add(preparer);
-            else if (findings != null && result.Count == 0)
-                findings.Libraries.Add(new LibraryDll { Path = dll, Folder = folder, AssemblyName = module.Assembly.Name.Name, Order = order });
+            Record(module.Assembly, dll, folder, warn, result, findings, order);
         }
         catch (BadImageFormatException)
         {

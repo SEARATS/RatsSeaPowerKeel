@@ -111,9 +111,11 @@ file is never changed.
   - one `Keel.Claim` per DLL the preparer may replace; `native=` is the full hash (a short one is refused), `fallback=` is `hold`
     (keep it out) or `original` (load it as published) for when Keel cannot use the preparer's copy
   - on another game build than `native=` names, Keel applies the fallback itself and does not ask the preparer about that DLL
-- **The player opts in to the exact file:** `[Loading] TrustedPreparers` in `BepInEx\config\dev.sewerlabs.seapowerkeel.cfg` holds
-  `PreparerId=SHA-256` pairs, so every update of the preparer needs a new entry (a pack's installer can write it).
-  `[Loading] DisabledPreparers` takes ids. Without trust Keel runs nothing of it and the report says how to trust it.
+- **The player opts in to the exact file, in the game:** a preparer that is not trusted yet runs nothing; the report (Ctrl+Shift+K)
+  lists it under *Preparers waiting for your OK* with a **Trust** button. Trust writes `PreparerId=SHA-256` into
+  `[Loading] TrustedPreparers` in `BepInEx\config\dev.sewerlabs.seapowerkeel.cfg`; it runs from the next start or Mods menu reload.
+  Every update of the preparer changes its SHA-256 and needs a new Trust. A pack's installer does not write this entry: the yes is
+  the player's. `[Loading] DisabledPreparers` takes ids.
 - **The contract** (BCL types only, found by reflection):
   ```csharp
   public void BeginPass(IReadOnlyDictionary<string, object> pass);
@@ -137,6 +139,11 @@ file is never changed.
   kind, class, version, dependencies, early start), it references nothing beyond the published file's references, the game's
   `Managed` folder, BepInEx core and the preparer's own folder, and no assembly of that name is loaded yet. Any failure applies the
   claim's fallback. `Use` on a DLL that was not claimed is refused (it loads as published, and the report says so).
+- **Authors can say no to copies:** a mod DLL with `[assembly: AssemblyMetadata("Keel.NoPreparing", "true")]` is never replaced by a
+  preparer's copy (a claim on it gets its fallback, a load-first copy of it is refused, and the preparer is not asked for one). A
+  preparer may still keep it out; the report shows who did and why.
+- **Keel checks the copy again when it loads it:** the SHA-256 it validated must still match, else that load fails and the report says the
+  file changed after Keel checked it.
 - **`KeepOut` and `Skip` work on any DLL**, claimed or not: the plugin is NOT STARTED (or SKIPPED) with "Held by <pack>: <reason>".
   A held DLL, plugin DLL or library, also leaves Keel's by-name lookup, so a mod that references it does not get the held file
   (unless a validated copy already took its place there); a library is also listed with the DLLs left out. The same applies when

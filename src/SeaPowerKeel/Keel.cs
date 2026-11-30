@@ -680,10 +680,12 @@ internal sealed partial class KeelHost : MonoBehaviour
             Trusted = TrustedPreparers(), Disabled = new(Ids(disabledPreparers.Value), StringComparer.OrdinalIgnoreCase),
             Crash = crash, HoldCrashers = holdCrashers.Value, Skipped = skippedDlls, Log = log.LogInfo,
             Load = liveRunner.LoadPreparer, IndexedPath = liveRunner.IndexedPath, SetIndex = liveRunner.SetIndex,
-            Blocking = () => blockingNow,
+            Blocking = () => blockingNow, Pin = liveRunner.Pin,
         };
         foreach (object _ in run.Run())
             yield return null;
+        waitingPreparers.RemoveAll(w => run.Untrusted.Any(d => d.Id == w.decl.Id));
+        waitingPreparers.AddRange(run.Untrusted.Select(d => (d, false)));
         foreach (string n in run.Notes)
         {
             notes.Add(n);
@@ -693,6 +695,46 @@ internal sealed partial class KeelHost : MonoBehaviour
         if (!pass.Reload)
             crash?.HoldPrepared(pass.Fresh, holdCrashers.Value);
         log.LogInfo($"Preparers done ({watch.ElapsedMilliseconds} ms, frames included).");
+    }
+
+    // Preparers that did not run only because the player has not trusted that file yet; the report offers Trust for each.
+    private readonly List<(PreparerDecl decl, bool trusted)> waitingPreparers = new();
+
+    // The player's yes for this exact file: its id=SHA-256 goes into TrustedPreparers (replacing an older entry of the same id). It
+    // runs from the next pass on (next start or a Mods menu reload); a pack's installer must not write this for the player.
+    private void TrustPreparer(PreparerDecl decl)
+    {
+        IEnumerable<string> others = Ids(trustedPreparers.Value).Where(x => !x.Split('=')[0].Trim().Equals(decl.Id, StringComparison.OrdinalIgnoreCase));
+        trustedPreparers.Value = string.Join(",", others.Append($"{decl.Id}={decl.Sha256}"));
+        int i = waitingPreparers.FindIndex(w => w.decl == decl);
+        if (i >= 0)
+            waitingPreparers[i] = (decl, true);
+        log.LogInfo($"The player trusted the preparer {decl.Label} ({decl.Id}, SHA-256 {decl.Sha256}); it runs from the next start or Mods menu reload.");
+    }
+
+    private void DrawWaitingPreparers()
+    {
+        GUILayout.Space(8);
+        GUILayout.Label($"PREPARERS WAITING FOR YOUR OK  ({waitingPreparers.Count})", groupStyle);
+        GUILayout.Label("A preparer may keep other mods' DLLs out and load its own adapted copies of DLLs it names. Trust only packs you know.", noteStyle);
+        foreach ((PreparerDecl decl, bool trusted) in waitingPreparers.ToList())
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"<color=#{KeelPalette.Light:X6}>{decl.Label}</color>  ({decl.Id}, SHA-256 {FileHash.Short(decl.Sha256)}, " +
+                            $"{decl.Claims.Count} claimed DLL(s){(decl.FailClosed ? ", mods wait for it" : "")})" +
+                            (trusted ? ": trusted, runs from the next start or Mods menu reload" : ""), noteStyle);
+            if (!trusted)
+                RowButton("Trust", 90, () => TrustPreparer(decl));
+            GUILayout.EndHorizontal();
+        }
+    }
+
+    // The check made during the splash, when it can stand for this DLL: never for a prepared one, which is checked as its image
+    // (the splash check was made on the published file).
+    private Preflight.Result SplashCheck(PluginEntry first, string dll, bool noBaselines, out string state)
+    {
+        state = null;
+        return first.PreparedDll != null ? null : preparedChecks?.Take(dll, noBaselines, out state);
     }
 
     private static IEnumerable<string> Ids(string list) => list.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0);
@@ -1203,8 +1245,7 @@ internal sealed partial class KeelHost : MonoBehaviour
             log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
         }
         string state = null;
-        // A prepared DLL is checked as its image: the splash check was made on the published file.
-        Preflight.Result ready = dll.First().PreparedDll != null ? null : preparedChecks?.Take(dll.Key, baselines.Length == 0, out state);
+        Preflight.Result ready = SplashCheck(dll.First(), dll.Key, baselines.Length == 0, out state);
         if (state != null)
             splashChecks.Add((Path.GetFileName(dll.Key), state));
         if (ready != null)
@@ -2244,6 +2285,8 @@ internal sealed partial class KeelHost : MonoBehaviour
         }
         if (Keel.Plugins.Count == 0)
             GUILayout.Label(done ? "No mod with a plugin is switched on." : "", noteStyle);
+        if (waitingPreparers.Count > 0)
+            DrawWaitingPreparers();
         if (skippedDlls.Count > 0)
         {
             GUILayout.Space(8);

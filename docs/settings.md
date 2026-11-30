@@ -11,7 +11,7 @@
 | `Loading.RemoveBrokenPatches` | `true` | For missing methods, fields or types, remove the mod's patches from the innermost failing method when the preflight findings and stack identify one owner and target; `false`: only name the mod. Other patches stay installed. |
 | `Loading.HoldOutCrashers` | `true` | Keep out a mod that took the game down, until it is updated; `false`: Keel only names it |
 | `Loading.DisabledPlugins` | empty | Plugin ids Keel does not start although their folder is on |
-| `Loading.TrustedPreparers` | empty | `PreparerId=SHA-256` pairs of the [preparers](for-mod-authors.md#preparers-for-packs) Keel runs; one runs only while its file has that hash |
+| `Loading.TrustedPreparers` | empty | `PreparerId=SHA-256` pairs of the [preparers](for-mod-authors.md#preparers-for-packs) Keel runs; one runs only while its file has that hash. Filled by **Trust** in the report |
 | `Loading.DisabledPreparers` | empty | Preparer ids Keel does not run; a FailClosed one then keeps the mods of its pass from starting |
 | `Logging.TimestampedLog` | `true` | Write `BepInEx\Keel-log.txt` with times and the mod each exception came from |
 | `Logging.KeepSessions` | `3` | Earlier sessions' logs to keep |

@@ -74,6 +74,8 @@ internal sealed class PluginEntry
     /// <summary>The image a preparer made for this DLL in Keel's cache (Preparing), or null: <see cref="Dll"/> and
     /// <see cref="Sha256"/> stay the original's, so the report, the crash hold and the turn-off still name the published file.</summary>
     public string PreparedDll;
+    /// <summary>The author opted out of prepared copies (<c>Keel.NoPreparing</c>): no preparer may replace this DLL.</summary>
+    public bool NoPreparing;
     public string PreparedBy;
     public string PreparedSha256;
     public string PreparedAudit;

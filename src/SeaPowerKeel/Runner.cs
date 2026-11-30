@@ -95,22 +95,26 @@ internal sealed class Runner
     /// </summary>
     public void AddFolders(IEnumerable<ModFolder> folders, IEnumerable<SkippedDll> skipped)
     {
-        var versionFiltered = new HashSet<string>(skipped.Where(d => d.VersionFiltered).Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
-        foreach (string name in libraryIndex.Where(entry => versionFiltered.Contains(entry.Value)).Select(entry => entry.Key).ToArray())
-            libraryIndex.Remove(name);
-        foreach (ModFolder f in folders)
+        // A preparer's worker may ask Resolve for a library meanwhile: the index is only touched under the lock.
+        lock (loadLock)
         {
-            try
+            var versionFiltered = new HashSet<string>(skipped.Where(d => d.VersionFiltered).Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
+            foreach (string name in libraryIndex.Where(entry => versionFiltered.Contains(entry.Value)).Select(entry => entry.Key).ToArray())
+                libraryIndex.Remove(name);
+            foreach (ModFolder f in folders)
             {
-                foreach (string dll in Directory.GetFiles(f.Path, "*.dll", SearchOption.AllDirectories))
+                try
                 {
-                    if (!versionFiltered.Contains(dll))
-                        libraryIndex.TryAdd(Path.GetFileNameWithoutExtension(dll), dll);
+                    foreach (string dll in Directory.GetFiles(f.Path, "*.dll", SearchOption.AllDirectories))
+                    {
+                        if (!versionFiltered.Contains(dll))
+                            libraryIndex.TryAdd(Path.GetFileNameWithoutExtension(dll), dll);
+                    }
                 }
-            }
-            catch (Exception)
-            {
-                // unreadable folder: the scanner already said so
+                catch (Exception)
+                {
+                    // unreadable folder: the scanner already said so
+                }
             }
         }
     }
@@ -260,6 +264,16 @@ internal sealed class Runner
         }
     }
 
+    // Images a preparer made, with the SHA-256 Keel validated: loaded only while the file still has it (Preparing).
+    private readonly Dictionary<string, string> pinned = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Keel validated this image with this SHA-256: <see cref="Load"/> refuses the file if it changed since.</summary>
+    public void Pin(string path, string sha256)
+    {
+        lock (loadLock)
+            pinned[Path.GetFullPath(path)] = sha256;
+    }
+
     /// <summary>Loads a preparer's DLL (see Preparing): the same load as a plugin's, before any plugin of the pass is loaded.</summary>
     public Assembly LoadPreparer(string path) => Load(path);
 
@@ -282,6 +296,10 @@ internal sealed class Runner
         {
             if (!loaded.TryGetValue(full, out Assembly a))
             {
+                // A preparer's image is checked when the pass validates it, and loaded later: a file changed in between (a worker of
+                // the preparer still writing) is not the file Keel checked.
+                if (pinned.TryGetValue(full, out string sha) && !string.Equals(FileHash.Sha256(full), sha, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"{Path.GetFileName(full)} changed after Keel checked it (prepared image, SHA-256 {FileHash.Short(sha)} when checked): Keel does not load it.");
                 // Already in the game (someone else loaded that very file): use that one, it is not ours.
                 a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => string.Equals(LocationOf(x), full, StringComparison.OrdinalIgnoreCase));
                 if (a == null)

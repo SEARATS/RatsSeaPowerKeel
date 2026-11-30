@@ -20,6 +20,7 @@ internal sealed class LibraryDll
     public string Path;
     public ModFolder Folder;
     public string AssemblyName;
+    public bool NoPreparing;    // the author opted out of prepared copies (Keel.NoPreparing)
     public int Order;       // the order of the plugins scanned after it: libraries and plugin DLLs go to a preparer in one order
 }
 
@@ -83,6 +84,11 @@ internal sealed class PreparerClaim
 internal sealed class PreparerDecl
 {
     public const string TypeKey = "Keel.Preparer", IdKey = "Keel.PreparerId", FailClosedKey = "Keel.PreparerFailClosed", ClaimKey = "Keel.Claim";
+    /// <summary>Set by a mod's author ("true"): Keel never loads a preparer's copy of this DLL in its place (keeping it out stays possible).</summary>
+    public const string NoPreparingKey = "Keel.NoPreparing";
+
+    public static bool OptsOut(AssemblyDefinition assembly) =>
+        Metadata(assembly).Any(m => m.key == NoPreparingKey && (m.value ?? "").Trim().Equals("true", StringComparison.OrdinalIgnoreCase));
 
     public string Id, TypeName, Dll, Sha256, AssemblyName;
     public Version Version;
