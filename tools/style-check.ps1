@@ -29,7 +29,11 @@ $failed = @()
 # dotnet format writes notes to stderr; only its exit code counts
 $ErrorActionPreference = 'Continue'
 foreach ($p in $projects) {
-    dotnet format (Join-Path $root $p) --severity warn @verify
+    $path = Join-Path $root $p
+    # Restore first: dotnet format's own restore could not find the dotnet CLI on the GitHub runner (2026-11-30, PR 46).
+    dotnet restore $path
+    if ($LASTEXITCODE -ne 0) { $failed += $p; continue }
+    dotnet format $path --no-restore --severity warn @verify
     if ($LASTEXITCODE -ne 0) { $failed += $p }
 }
 if ($failed) { throw "Style check failed in: $($failed -join ', '). Run tools\style-check.ps1 -Fix and commit the result." }
