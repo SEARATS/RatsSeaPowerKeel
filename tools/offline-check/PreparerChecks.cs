@@ -51,7 +51,7 @@ internal static class PreparerChecks
                 meta.Add((PreparerDecl.FailClosedKey, "true"));
             meta.AddRange(claims(a, c).Select(x => (PreparerDecl.ClaimKey, x)));
             Mod(Path.Combine(f.Loader.Path, "TestLoader.dll"), "TestLoader", null, metadata: meta.ToArray());
-            f.Plugins = Scanner.Scan(new[] { f.Mods, f.Libs, f.Loader }, f.Warnings.Add, new List<SkippedDll>(), f.Found, managed, core);
+            f.Plugins = Scanner.Scan(new[] { f.Mods, f.Libs, f.Loader }, new GameBuild(null, managed), f.Warnings.Add, new List<SkippedDll>(), f.Found, managed, core);
             foreach (string dll in Directory.GetFiles(f.Dir, "*.dll", SearchOption.AllDirectories))
                 f.Index.TryAdd(Path.GetFileNameWithoutExtension(dll), dll);
             return f;
@@ -215,7 +215,7 @@ internal static class PreparerChecks
         ModFolder libs2 = Folder(copies.Dir, "Libs2", 3);
         File.Copy(Path.Combine(copies.Libs.Path, "C.dll"), Path.Combine(libs2.Path, "C.dll"));
         copies.Found = new ScanFindings();
-        copies.Plugins = Scanner.Scan(new[] { copies.Mods, copies.Libs, copies.Loader, libs2 }, copies.Warnings.Add, new List<SkippedDll>(), copies.Found, managed, core);
+        copies.Plugins = Scanner.Scan(new[] { copies.Mods, copies.Libs, copies.Loader, libs2 }, new GameBuild(null, managed), copies.Warnings.Add, new List<SkippedDll>(), copies.Found, managed, core);
         copies.Index["C"] = Path.Combine(libs2.Path, "C.dll");
         Answer(d => Is(d, "A.dll") ? new Dictionary<string, object> { ["LoadFirst"] = new[] { MakeImage(copies.Image("C.dll"), "C", null, variant: 1)["Path"] as string } } : null);
         Pass(copies);
@@ -383,7 +383,7 @@ internal static class PreparerChecks
         string dll = Path.Combine(folder.Path, "TestLoader2.dll");
         Mod(dll, "TestLoader2", null, metadata: new[] { (PreparerDecl.TypeKey, typeof(KeelTestPreparer).FullName), (PreparerDecl.IdKey, id), (PreparerDecl.ClaimKey, claim) });
         var found = new ScanFindings();
-        Scanner.Scan(new[] { folder }, _ => { }, null, found);
+        Scanner.Scan(new[] { folder }, new GameBuild(null, null), _ => { }, null, found);
         return found.Preparers.Single();
     }
 

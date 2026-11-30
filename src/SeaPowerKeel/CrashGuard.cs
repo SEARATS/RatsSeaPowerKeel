@@ -197,7 +197,7 @@ internal sealed class CrashGuard
         }
     }
 
-    private static string Stamp(string dll)
+    internal static string Stamp(string dll)
     {
         try
         {
@@ -284,6 +284,8 @@ internal sealed class CrashGuard
             culprit = Blame(block, plugins);
             culpritHow = "with its code on the crash's stack";
         }
+        if (culprit == null && (Preparation.CrashedHelper ?? CrashText.PreparingHelper(dir)) is string helper)
+            return PreparingCrash(block, where, helper, note);
         if (culprit != null && Previous.Prepared.TryGetValue(culprit.Guid, out var image))
             culpritHow = $"loaded as prepared by {image.by}, {culpritHow}";
         WriteCrashFile(block, culprit);
@@ -305,6 +307,17 @@ internal sealed class CrashGuard
             ? $" It happened while the preparer {Previous.Preparer} was working, but its code is not on the crash's stack, so Keel does not hold it."
             : "";
         note($"The last game did not end normally{where}, and Keel cannot tell for certain which mod did it{(detail != null ? $" ({detail})" : "")}.{during}{loading}{CrashText.ActivityHint(Previous)} Details: {KeelNames.CrashFile}.");
+        return null;
+    }
+
+    // The game ended while a mod's preparation DLL ran (Keel-prepare.txt): that step is the cause. Preparation holds the DLL itself
+    // (when crashers are held out), so no plugin is returned to hold; the mod's plugin still starts.
+    private PluginEntry PreparingCrash(string block, string where, string helper, Action<string> note)
+    {
+        string mod = CrashText.ModName(Path.GetDirectoryName(helper));
+        WriteCrashFile(block, null);
+        Short = $"Last game crashed: {mod} preparing startup data";
+        note($"The last game did not end normally{where} while {mod} was preparing startup data ({Path.GetFileName(helper)}). Details: {KeelNames.CrashFile}.");
         return null;
     }
 

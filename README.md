@@ -13,7 +13,7 @@ Keel (by R.A.T.S.) is the mod loader for Sea Power's code mods and carries on An
 | Bug reports | [R.A.T.S. feedback board](https://hub.sewerlabs.dev/s/keel) |
 | Roadmap | [docs/community/ROADMAP.md](docs/community/ROADMAP.md): where Keel goes next, also in Discord #roadmap |
 | Community | [docs/community](docs/community/README.md): how we work, partner mods, open topics |
-| Video | [Install on a clean game](https://youtu.be/m66tiCyWSNw) (more: [when a mod breaks](https://youtu.be/JrRR7d8NbhU), [switching loaders](https://youtu.be/vc_UddZHn0g)) |
+| Video | [Install with KeelSetup](https://youtu.be/2_3t80ni4OE), [by hand](https://youtu.be/zgh4juVfNAw), [on Linux](https://youtu.be/m3LcgFdr7NY) (more: [when a mod breaks](https://youtu.be/JrRR7d8NbhU), [switching loaders](https://youtu.be/vc_UddZHn0g)) |
 | Source | R.A.T.S. Source License, see `LICENSE` |
 
 ![Keel's cards in the main menu](workshop/screenshots/01-cards-whats-new.jpg)
@@ -25,6 +25,7 @@ Mods made for [Anchor Chain](https://steamcommunity.com/sharedfiles/filedetails/
 - Loads the plugin DLLs of the mods switched on in Mods, in dependency order; a mod that throws is marked and the next one starts.
 - Runs plain BepInEx plugins and Anchor Chain mods as they are; one DLL for the game's current main version.
 - A mod can name the Workshop items it needs: a missing one shows on the card with a Get it button, an installed one that is off is switched on ([for mod authors](docs/for-mod-authors.md)).
+- [Prepare mod data during the splash](docs/for-mod-authors.md#prepare-startup-data).
 - Checks every DLL against the game's `Managed` assemblies and leaves out one that could stop missions from loading, saying why.
 - For out-of-date mods, flags Harmony targets and method lookups affected by changes in the game ([method history](docs/method-history.md)).
 - Report window (Ctrl+Shift+K): every mod running, with errors, or not started and why; the same in `BepInEx\Keel-report.txt`.
