@@ -68,7 +68,7 @@ internal static class PreparerText
                 lines.Add($"   and {held.Count - 8} more");
         }
         if (stopped != null)
-            lines.Add("To start them: Trust it in the report, or switch the pack off in the Mods menu.");
+            lines.Add(stopped.Contains("trusted") ? "To start them: Trust it in the report, or switch the pack off in the Mods menu." : "To start them: switch the pack off in the Mods menu.");
         lines.Add("");
         lines.Add("Full list: report (Ctrl+Shift+K).");
         return string.Join("\n", lines);
