@@ -152,4 +152,69 @@ public class ModFoldersTests
     {
         Assert.Empty(ModFolders.FindFile(@"Z:\no\such\folder", "Mod.dll"));
     }
+
+    private static string[] Dirs(params string[] lines) => ModFolders.ParseLoadOrder(lines).Select(e => e.Dir).ToArray();
+
+    [Fact]
+    public void The_load_order_is_read_in_number_order()
+    {
+        string[] dirs = Dirs("[LoadOrder]", "NumberOfModFiles=2", "Mod2Directory=B,True,0", "Mod1Directory=A,True,0");
+
+        Assert.Equal(new[] { "A", "B" }, dirs);
+    }
+
+    [Fact]
+    public void Lines_past_NumberOfModFiles_are_left_out_like_the_game_does()
+    {
+        string[] dirs = Dirs("[LoadOrder]", "NumberOfModFiles=2", "Mod1Directory=A,True,0", "Mod2Directory=B,True,0", "Mod3Directory=Leftover,True,0");
+
+        Assert.Equal(new[] { "A", "B" }, dirs);
+    }
+
+    [Theory]
+    [InlineData("NumberOfModFiles=0")]
+    [InlineData("NumberOfModFiles=x")]
+    [InlineData("SomethingElse=1")]
+    public void Without_a_readable_count_the_game_reads_no_list(string countLine)
+    {
+        Assert.Empty(Dirs("[LoadOrder]", countLine, "Mod1Directory=A,True,0"));
+    }
+
+    [Fact]
+    public void A_gap_in_the_numbers_is_skipped_and_the_rest_still_read()
+    {
+        Assert.Equal(new[] { "A", "C" }, Dirs("[LoadOrder]", "NumberOfModFiles=3", "Mod1Directory=A,True,0", "Mod3Directory=C,True,0"));
+    }
+
+    [Fact]
+    public void Lines_of_another_section_do_not_count()
+    {
+        string[] dirs = Dirs("[Profile]", "NumberOfModFiles=1", "Mod1Directory=Other,True,0", "[LoadOrder]", "NumberOfModFiles=1", "Mod1Directory=A,True,0");
+
+        Assert.Equal(new[] { "A" }, dirs);
+    }
+
+    [Fact]
+    public void Each_entry_carries_its_switch_and_Workshop_id()
+    {
+        var entries = ModFolders.ParseLoadOrder(new[] { "[LoadOrder]", "NumberOfModFiles=2", "Mod1Directory=3835527459,True,3835527459", "Mod2Directory=Local,False,0" });
+
+        Assert.Equal(("3835527459", true, 3835527459UL), entries[0]);
+        Assert.Equal(("Local", false, 0UL), entries[1]);
+    }
+
+    [Theory]
+    [InlineData("Mod1Directory=A", true)]
+    [InlineData("Mod1Directory=A,False", false)]
+    [InlineData("Mod1Directory=A, True", true)]
+    public void The_switch_is_read_as_the_game_reads_it(string line, bool on)
+    {
+        Assert.Equal(on, ModFolders.ParseLoadOrder(new[] { "[LoadOrder]", "NumberOfModFiles=1", line }).Single().On);
+    }
+
+    [Fact]
+    public void An_entry_without_folder_and_id_is_dropped()
+    {
+        Assert.Empty(Dirs("[LoadOrder]", "NumberOfModFiles=1", "Mod1Directory=,True,0"));
+    }
 }
