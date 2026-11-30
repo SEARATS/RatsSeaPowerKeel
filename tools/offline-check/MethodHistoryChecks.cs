@@ -5,7 +5,6 @@ using System.Linq;
 using HarmonyLib;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
-using SeaPowerKeel;
 using SeaPowerKeel.Checks;
 
 internal static class MethodHistoryChecks

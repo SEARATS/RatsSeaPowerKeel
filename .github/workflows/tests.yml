@@ -1,6 +1,6 @@
-name: Unit tests
+name: Unit tests and style
 
-# Keel's unit tests on every pull request and on main, built against the public pinned references (tools/refs.ps1): no game
+# Keel's unit tests and code style (.editorconfig) on every pull request and on main, built against the public pinned references (tools/refs.ps1): no game
 # files are needed. The checks that need the game's own DLLs stay in tools/offline-check (self-test) and run locally.
 on:
   pull_request:
@@ -22,3 +22,7 @@ jobs:
       - name: Run the unit tests
         shell: pwsh
         run: ./tools/run-tests.ps1
+      - name: Check the code style
+        if: success() || failure()     # shows style findings even when a test failed
+        shell: pwsh
+        run: ./tools/style-check.ps1
