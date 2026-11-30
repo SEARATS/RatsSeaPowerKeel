@@ -166,16 +166,24 @@ internal static class ModFolders
     /// <summary><c>[LoadOrder]</c> of usersettings.ini: <c>ModNDirectory=folder,enabled,steamId</c>.</summary>
     private static IEnumerable<(string, bool, ulong)> ReadLoadOrder()
     {
-        string[] lines;
         try
         {
-            lines = File.ReadAllLines(UserSettings);
+            return ParseLoadOrder(File.ReadAllLines(UserSettings));
         }
         catch (Exception)
         {
-            yield break;
+            return Array.Empty<(string, bool, ulong)>();
         }
-        var entries = new SortedDictionary<int, string>();
+    }
+
+    /// <summary>
+    /// The game's mod list as the game itself reads it (FileManager): <c>NumberOfModFiles</c> first, then exactly
+    /// <c>Mod1Directory</c> to <c>ModNDirectory</c>. Lines past that count are left over from a longer list, and the game
+    /// never reads them, so Keel must not either; without the count the game reads no list at all.
+    /// </summary>
+    internal static List<(string Dir, bool On, ulong Id)> ParseLoadOrder(IEnumerable<string> lines)
+    {
+        var values = new Dictionary<string, string>();
         bool inSection = false;
         foreach (string raw in lines)
         {
@@ -186,15 +194,17 @@ internal static class ModFolders
                 continue;
             }
             int eq = line.IndexOf('=');
-            if (!inSection || eq < 0)
-                continue;
-            string key = line.Substring(0, eq).Trim();
-            if (key.StartsWith("Mod", StringComparison.Ordinal) && key.EndsWith("Directory", StringComparison.Ordinal)
-                && int.TryParse(key.Substring(3, key.Length - 3 - "Directory".Length), out int n))
-                entries[n] = line.Substring(eq + 1);
+            if (inSection && eq > 0)
+                values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1);
         }
-        foreach (string value in entries.Values)
+
+        var list = new List<(string, bool, ulong)>();
+        if (!values.TryGetValue("NumberOfModFiles", out string countText) || !int.TryParse(countText.Trim(), out int count))
+            return list;
+        for (int n = 1; n <= count; n++)
         {
+            if (!values.TryGetValue($"Mod{n}Directory", out string value))
+                continue;
             string[] parts = value.Split(',');
             string dirName = parts[0].Trim();
             bool on = true;
@@ -204,8 +214,9 @@ internal static class ModFolders
             if (parts.Length > 2)
                 ulong.TryParse(parts[2].Trim(), out id);
             if (dirName.Length > 0 || id != 0)
-                yield return (dirName, on, id);
+                list.Add((dirName, on, id));
         }
+        return list;
     }
 
     /// <summary>Do the two paths name the same folder (full paths, any case, with or without a closing slash)?</summary>
