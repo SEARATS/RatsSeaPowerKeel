@@ -1,0 +1,9 @@
+# id<TAB>text. Cards: 'title | subtitle'. Captions: at most two lines.
+L1	Install Keel on Linux | Steam and Proton, by hand
+L2	1 · Subscribe to Keel, start the game once, tick Keel in the Mod Manager, close the game
+L3	2 · Download the Windows BepInEx zip (not the Linux one) and unzip it into the game folder
+L4	3 · Copy SeaPowerKeel.Stub.dll from Keel's Workshop folder into BepInEx/plugins
+L5	4 · Steam > Sea Power > Properties > Launch Options:  WINEDLLOVERRIDES="winhttp=n,b" %command%
+L6	Start the game from Steam. Keel's loading window counts your mods, then the Keel card takes over
+L7	Ctrl+Shift+K opens Keel's report. On Linux, always start the game from Steam
+END	That is all, dismissed Captains | Always start the game from Steam

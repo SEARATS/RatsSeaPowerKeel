@@ -13,7 +13,7 @@ Keel (by R.A.T.S.) is the mod loader for Sea Power's code mods and carries on An
 | Bug reports | [R.A.T.S. feedback board](https://hub.sewerlabs.dev/s/keel) |
 | Roadmap | [docs/community/ROADMAP.md](docs/community/ROADMAP.md): where Keel goes next, also in Discord #roadmap |
 | Community | [docs/community](docs/community/README.md): how we work, partner mods, open topics |
-| Video | [Install on a clean game](https://youtu.be/m66tiCyWSNw) (more: [when a mod breaks](https://youtu.be/JrRR7d8NbhU), [switching loaders](https://youtu.be/vc_UddZHn0g)) |
+| Video | [Install with KeelSetup](https://youtu.be/2_3t80ni4OE), [by hand](https://youtu.be/zgh4juVfNAw), [on Linux](https://youtu.be/m3LcgFdr7NY) (more: [when a mod breaks](https://youtu.be/JrRR7d8NbhU), [switching loaders](https://youtu.be/vc_UddZHn0g)) |
 | Source | R.A.T.S. Source License, see `LICENSE` |
 
 ![Keel's cards in the main menu](workshop/screenshots/01-cards-whats-new.jpg)
