@@ -58,7 +58,7 @@ internal static class PreparerChecks
             return f;
         }
 
-        PreparerPass Pass(Fixture f, string trust = null, TimeSpan? limit = null, PreparerDecl more = null)
+        PreparerPass Pass(Fixture f, string trust = null, TimeSpan? limit = null, PreparerDecl more = null, bool modsRunning = true)
         {
             var pass = new PreparerPass
             {
@@ -67,7 +67,7 @@ internal static class PreparerChecks
                 Load = _ => typeof(KeelTestPreparer).Assembly, IndexedPath = n => f.Index.TryGetValue(n, out string p) ? p : null,
                 SetIndex = (n, p) => { if (p == null) f.Index.Remove(n); else f.Index[n] = p; },
                 LoadedFrom = n => f.Loaded.TryGetValue(n, out string at) ? at : null, Skipped = f.Skipped, Crash = f.Crash,
-                Pin = (path, sha) => f.Pins[Path.GetFullPath(path)] = sha,
+                Pin = (path, sha) => f.Pins[Path.GetFullPath(path)] = sha, ModsRunning = () => modsRunning,
             };
             foreach (PreparerDecl d in pass.Declared)
                 pass.Trusted[d.Id] = trust ?? d.Sha256;
@@ -124,6 +124,17 @@ internal static class PreparerChecks
 
         check(use.Pins.TryGetValue(use.A.PreparedDll, out string pinned) && pinned == use.A.PreparedSha256,
             "the validated image is pinned with its SHA-256, so Runner loads it only while the file is unchanged");
+
+        // A worker call at start-up (no mod runs yet) is marked like a main-thread call: a crash in it is the preparer's.
+        Reset();
+        Fixture early = Make((a, c) => new[] { Hold(a) });
+        Directory.CreateDirectory(Path.Combine(early.Dir, "journal"));
+        early.Crash = new CrashGuard(Path.Combine(early.Dir, "journal"), null);
+        Answer(d => null);
+        Pass(early, modsRunning: false);
+        List<string> marks = CrashText.ReadLines(Path.Combine(early.Dir, "journal", KeelNames.JournalFile)).Where(l => l.StartsWith("prepare	")).ToList();
+        check(marks.Count > 1 && marks.All(l => l.Split('	')[4] == "main"), "worker calls while no mod runs yet are marked 'main', so a crash in one is put on the preparer");
+        early.Crash.Mark("quit", "");
 
         // The author opted out of prepared copies.
         Reset();
@@ -422,8 +433,8 @@ internal static class PreparerChecks
         check(after.StartsWith("Caution: modified mods running") && after.Contains("Modified:  37 mod DLL(s)") && after.Contains("not by the mods' authors")
               && after.Contains("Held:  10 mod(s)") && after.Contains("and 2 more") && after.Contains("Bugs:  report to the pack first"),
             "after the pass: the caution, the modified count, the held list cut after 8");
-        string stopped = PreparerText.After("MNO", 0, new List<(string, string)>(), "MNO: it is not trusted yet");
-        check(stopped.StartsWith("Mods held: a preparer did not run") && stopped.Contains("Reason:  MNO: it is not trusted yet")
+        string stopped = PreparerText.After("MNO", 0, new List<(string, string)>(), "it is not trusted yet", 214);
+        check(stopped.StartsWith("Mods held: a preparer did not run") && stopped.Contains("Reason:  it is not trusted yet") && stopped.Contains("Held:  214 mod(s)")
               && stopped.Contains("Trust it in the report"), "a stopped pass: the reason and how to start the mods");
     }
 

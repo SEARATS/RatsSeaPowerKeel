@@ -42,7 +42,7 @@ internal static class PreparerText
     }
 
     /// <summary>After the pass: what preparers changed or held. OK (0), Report (1).</summary>
-    public static string After(string preparers, int modified, IList<(string mod, string why)> held, string stopped)
+    public static string After(string preparers, int modified, IList<(string mod, string why)> held, string stopped, int stoppedHeld = 0)
     {
         var lines = new List<string>
         {
@@ -50,7 +50,10 @@ internal static class PreparerText
             What, "", $"Preparer:  {preparers}",
         };
         if (stopped != null)
+        {
             lines.Add($"Reason:  {stopped}");
+            lines.Add($"Held:  {stoppedHeld} mod(s) (required by the pack)");
+        }
         if (modified > 0)
         {
             lines.Add($"Modified:  {modified} mod DLL(s)");

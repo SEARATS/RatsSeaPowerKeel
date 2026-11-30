@@ -41,6 +41,8 @@ internal sealed class PreparerPass
     public TimeSpan CallLimit = TimeSpan.FromSeconds(30);
     /// <summary>True while the game is held for a blocking start (no frames to give): a Prepare call is then waited for, not polled.</summary>
     public Func<bool> Blocking = () => false;
+    /// <summary>True when a mod of an earlier pass already runs: then a worker call shares the game with mod code (crash blame).</summary>
+    public Func<bool> ModsRunning = () => true;
     public Action<string> Log = _ => { };
 
     public readonly List<string> Notes = new();
@@ -342,7 +344,9 @@ internal sealed class PreparerPass
     private IEnumerable<object> Ask(Preparer p, Dll d, Outcome o)
     {
         Dictionary<string, object> facts = Facts(p, d);
-        Crash?.Mark("prepare", Mark(p, frames: !Blocking()));
+        // "frames": other mod code ran during the call. At start-up no mod runs yet, so only the game's own frames ran beside it, and
+        // a game that dies then is put on the preparer even without a stack (seen in the VM 2026-11-30: FailFast leaves none).
+        Crash?.Mark("prepare", Mark(p, frames: !Blocking() && ModsRunning()));
         p.Watch.Start();
         var limit = Stopwatch.StartNew();
         Task<object> task = Task.Run(() => p.Prepare.Invoke(p.Instance, new object[] { facts }));
@@ -625,7 +629,7 @@ internal sealed class PreparerPass
     {
         string name = System.IO.Path.GetFileNameWithoutExtension(d.Path);
         string mod = d.Folder?.Title is { Length: > 0 } title ? title : d.Folder?.Label ?? name;
-        Held.Add(($"{mod} ({System.IO.Path.GetFileName(d.Path)})", reason));
+        Held.Add(($"{mod} ({System.IO.Path.GetFileName(d.Path)})", ShortReason(reason, p: null)));
         if (SamePath(IndexedPath(name), d.Path))
             SetIndex(name, null);
         if (!d.IsLibrary)
@@ -637,12 +641,23 @@ internal sealed class PreparerPass
         Skipped.Add(new SkippedDll { Path = d.Path, Folder = d.Folder, Reason = reason });
     }
 
+    // A held DLL's reason for Keel's message box, which names the preparer above it: without "Held by <pack>: " and with "copy
+    // rejected" for Keel's own check.
+    private string ShortReason(string reason, Preparer p)
+    {
+        foreach (PreparerDecl d in Declared)
+            foreach (string prefix in new[] { $"Held by {d.Label}: ", $"Skipped by {d.Label}: " })
+                if (reason.StartsWith(prefix, StringComparison.Ordinal))
+                    return reason.Substring(prefix.Length).TrimEnd('.');
+        return reason.StartsWith("Prepared image rejected: ", StringComparison.Ordinal) ? "copy rejected: " + reason.Substring(25) : reason;
+    }
+
     private static bool SameFolder(Dll a, Dll b) => a.Folder != null && b.Folder != null && SamePath(a.Folder.Path, b.Folder.Path);
 
     private void StopPass(Preparer p)
     {
         Stopped = true;
-        StopReason = $"{p.Label}: {p.NotRunning}";
+        StopReason = p.NotRunning;
         string reason = $"Not started: {p.Label} checks every mod before it starts, and it did not run ({p.NotRunning}). To play without it, switch {p.Label} off in the Mods menu.";
         foreach (PluginEntry e in Plugins.Where(e => e.State == PluginState.Pending))
             e.Stop(PluginState.NotStarted, reason);

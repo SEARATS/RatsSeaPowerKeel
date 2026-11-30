@@ -19,7 +19,7 @@ internal sealed class GameMessage
     private object box, host;
 
     /// <summary>True while the box is on screen.</summary>
-    public bool IsOpen => host != null && Traverse.Create(host).Property("Windows").GetValue() is IList windows && windows.Contains(box);
+    public bool IsOpen => host != null && Declared(host, "Windows") is IList windows && windows.Contains(box);
 
     /// <summary>
     /// Opens a warning box with up to three buttons (right to left: <paramref name="labels"/>[0], [1], [2]). Null when the game cannot
@@ -33,7 +33,7 @@ internal sealed class GameMessage
             Type commandType = AccessTools.TypeByName("SeaPower.DelegateCommand");
             Type typeEnum = AccessTools.TypeByName("SeapowerUI.ViewModels.MessageBoxType");
             object host = Traverse.Create(Reflected.Singleton("SeapowerUI.WindowHostManager")).Property("CurrentHost").GetValue();
-            object view = host == null ? null : Traverse.Create(host).Property("AssociatedObject").GetValue();
+            object view = host == null ? null : Declared(host, "AssociatedObject");
             object open = Traverse.Create(AccessTools.TypeByName("SeapowerUI.WindowHostCommands")).Property("OpenWindowCommand").GetValue();
             if (boxType == null || commandType == null || view == null || open == null)
                 return null;
@@ -61,6 +61,19 @@ internal sealed class GameMessage
         }
     }
 
+    // A property read from the most derived type that declares it: the game's WindowHost is a Behavior<T>, and AssociatedObject is
+    // declared on both Behavior and Behavior<T>, so a plain lookup by name is ambiguous (seen in the VM 2026-11-30).
+    private static object Declared(object obj, string name)
+    {
+        for (Type t = obj?.GetType(); t != null; t = t.BaseType)
+        {
+            PropertyInfo p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            if (p != null)
+                return p.GetValue(obj);
+        }
+        return null;
+    }
+
     // The game's routed command, run with the host's view as its target (Execute(object parameter, UIElement target)).
     private static void ExecuteOn(object command, object parameter, object target)
     {
@@ -78,9 +91,9 @@ internal sealed class GameMessage
         try
         {
             object close = Traverse.Create(AccessTools.TypeByName("SeapowerUI.WindowHostCommands")).Property("CloseWindowCommand").GetValue();
-            object view = Traverse.Create(host).Property("AssociatedObject").GetValue();
+            object view = Declared(host, "AssociatedObject");
             ExecuteOn(close, box, view);
-            if (IsOpen && Traverse.Create(host).Property("Windows").GetValue() is IList windows)
+            if (IsOpen && Declared(host, "Windows") is IList windows)
                 windows.Remove(box);
         }
         catch (Exception ex)
