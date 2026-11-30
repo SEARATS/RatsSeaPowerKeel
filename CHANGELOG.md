@@ -12,7 +12,8 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
   - a crash while a helper prepares is pinned on its mod: the crash window and the next start's note name it (they said no mod was to blame)
   - a helper that fails and a standalone preloader that fails now show as notes in the report, not only in the log
-  - the log says how many DLLs used the check made during the splash, and which changed since and were checked again
+  - the splash checks are really used now: the early scan wrote `C:/.../StreamingAssets\Mod\x.dll`, the start asked with backslashes, so every DLL was checked a second time (version check 396 ms down to 19 ms in the test VM)
+  - the log says how many DLLs used the check made during the splash, and why the others were checked again
 - **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
   - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
   - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.
