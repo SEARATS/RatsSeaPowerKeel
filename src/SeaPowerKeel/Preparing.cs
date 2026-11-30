@@ -34,6 +34,8 @@ internal sealed class PreparerPass
     public Func<string, Assembly> Load = Assembly.LoadFrom;
     public Func<string, string> IndexedPath = _ => null;     // Runner's library index: assembly name -> path
     public Action<string, string> SetIndex = (_, _) => { };  // null path: out of the index
+    /// <summary>An image Keel validated and its SHA-256: Runner loads that file only while it still has this hash.</summary>
+    public Action<string, string> Pin = (_, _) => { };
     public Func<string, string> LoadedFrom = LocationLoaded;
     public List<SkippedDll> Skipped = new();
     public TimeSpan CallLimit = TimeSpan.FromSeconds(30);
@@ -42,6 +44,8 @@ internal sealed class PreparerPass
     public Action<string> Log = _ => { };
 
     public readonly List<string> Notes = new();
+    /// <summary>Preparers that did not run only because the player has not trusted this file yet: the report offers to trust them.</summary>
+    public readonly List<PreparerDecl> Untrusted = new();
     /// <summary>A FailClosed preparer did not run: no plugin of the pass starts.</summary>
     public bool Stopped;
 
@@ -51,7 +55,7 @@ internal sealed class PreparerPass
     {
         public string Path, Sha256, AssemblyName;
         public ModFolder Folder;
-        public bool IsLibrary;
+        public bool IsLibrary, NoPreparing;
         public List<PluginEntry> Entries;
         public int Order;
     }
@@ -97,85 +101,17 @@ internal sealed class PreparerPass
         resolver = new DefaultAssemblyResolver();
         try
         {
-            dlls = Offered();
-            foreach (string d in new[] { ManagedPath, BepInExCore, CacheRoot }.Concat(dlls.Select(x => x.Folder?.Path)).Distinct().Where(Directory.Exists))
-                resolver.AddSearchDirectory(d);
-            foreach (PreparerDecl decl in Declared)
-                preparers.Add(StartOne(decl));
-            foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
-                BeginPass(p);
-            if (preparers.FirstOrDefault(p => p.Decl.FailClosed && p.NotRunning != null) is { } closed)
-            {
-                StopPass(closed);
+            if (!Begin())
                 yield break;
-            }
-            foreach (Preparer p in preparers.Where(p => p.Trusted))
-                foreach (PreparerClaim c in p.Decl.Claims)
-                {
-                    if (!claims.TryGetValue(c.SourceSha256, out var list))
-                        claims[c.SourceSha256] = list = new();
-                    if (!list.Any(x => x.by == p))
-                        list.Add((p, c));
-                }
-
             var outcomes = new List<Outcome>();
             foreach (Dll d in dlls)
             {
-                var claimedBy = claims.TryGetValue(d.Sha256, out var l) ? l : new();
-                if (claimedBy.Count > 1)
-                {
-                    outcomes.Add(new Outcome
-                    {
-                        Dll = d, By = claimedBy[0].by, Claim = claimedBy[0].claim,
-                        Fallback = claimedBy.Any(x => x.claim.Fallback == PreparerFallback.Hold) ? PreparerFallback.Hold : PreparerFallback.Original,
-                        FallbackWhy = $"{string.Join(" and ", claimedBy.Select(x => x.by.Label))} claim it, and Keel does not chain prepared images",
-                    });
-                    continue;
-                }
-                if (claimedBy.Count == 1)
-                {
-                    (Preparer p, PreparerClaim c) = claimedBy[0];
-                    var o = new Outcome { Dll = d, By = p, Claim = c, Fallback = c.Fallback };
-                    if (!c.FitsNative(NativeSha256))
-                        o.FallbackWhy = $"its image is for another game build (Seapower-Scripts.dll {FileHash.Short(c.NativeSha256)}, this game has {FileHash.Short(NativeSha256 ?? "")})";
-                    else if (p.NotRunning != null)
-                        o.FallbackWhy = $"{p.Label} did not run ({p.NotRunning})";
-                    else
-                    {
-                        foreach (object step in Ask(p, d, o))
-                            yield return step;
-                        if (p.NotRunning != null && p.Decl.FailClosed)
-                        {
-                            StopPass(p);
-                            yield break;
-                        }
-                    }
-                    outcomes.Add(o);
-                    continue;
-                }
-                foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
-                {
-                    var o = new Outcome { Dll = d, By = p };
-                    foreach (object step in Ask(p, d, o))
-                        yield return step;
-                    if (p.NotRunning != null && p.Decl.FailClosed)
-                    {
-                        StopPass(p);
-                        yield break;
-                    }
-                    if (o.Decision is Decision.KeepOut or Decision.Skip)
-                    {
-                        outcomes.Add(o);
-                        break;
-                    }
-                    if (o.Decision == Decision.Use || o.LoadFirst.Count > 0)
-                    {
-                        string violation = $"{p.Label} asked to replace {System.IO.Path.GetFileName(d.Path)} ({d.Folder?.Label}), which it did not claim: Keel loads it as published.";
-                        p.Violations.Add(violation);
-                        d.Entries?.ForEach(e => e.Warnings.Add(violation));
-                    }
-                    d.Entries?.ForEach(e => e.Warnings.AddRange(o.Warn));
-                }
+                List<(Preparer by, PreparerClaim claim)> claimedBy = claims.TryGetValue(d.Sha256, out var l) ? l : new();
+                IEnumerable<object> steps = claimedBy.Count > 0 ? AskClaimed(d, claimedBy, outcomes) : AskAll(d, outcomes);
+                foreach (object step in steps)
+                    yield return step;
+                if (Stopped)
+                    yield break;
             }
             foreach (Outcome o in outcomes)
                 Validate(o);
@@ -189,14 +125,97 @@ internal sealed class PreparerPass
         }
     }
 
+    // Loads and begins every preparer and collects the claims of the trusted ones; false when a FailClosed one stopped the pass.
+    private bool Begin()
+    {
+        dlls = Offered();
+        foreach (string d in new[] { ManagedPath, BepInExCore, CacheRoot }.Concat(dlls.Select(x => x.Folder?.Path)).Distinct().Where(Directory.Exists))
+            resolver.AddSearchDirectory(d);
+        foreach (PreparerDecl decl in Declared)
+            preparers.Add(StartOne(decl));
+        foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
+            BeginPass(p);
+        if (preparers.FirstOrDefault(p => p.Decl.FailClosed && p.NotRunning != null) is { } closed)
+        {
+            StopPass(closed);
+            return false;
+        }
+        foreach (Preparer p in preparers.Where(p => p.Trusted))
+            foreach (PreparerClaim c in p.Decl.Claims)
+            {
+                if (!claims.TryGetValue(c.SourceSha256, out var list))
+                    claims[c.SourceSha256] = list = new();
+                if (!list.Any(x => x.by == p))
+                    list.Add((p, c));
+            }
+        return true;
+    }
+
+    // A claimed DLL: only its one claimer is asked, and only when Keel could use its image (one claim, this game build, a running
+    // preparer, an author who allows prepared copies); otherwise the claim's fallback applies.
+    private IEnumerable<object> AskClaimed(Dll d, List<(Preparer by, PreparerClaim claim)> claimedBy, List<Outcome> outcomes)
+    {
+        (Preparer p, PreparerClaim c) = claimedBy[0];
+        var o = new Outcome { Dll = d, By = p, Claim = c, Fallback = c.Fallback };
+        outcomes.Add(o);
+        if (claimedBy.Count > 1)
+        {
+            o.Fallback = claimedBy.Any(x => x.claim.Fallback == PreparerFallback.Hold) ? PreparerFallback.Hold : PreparerFallback.Original;
+            o.FallbackWhy = $"{string.Join(" and ", claimedBy.Select(x => x.by.Label))} claim it, and Keel does not chain prepared images";
+        }
+        else if (!c.FitsNative(NativeSha256))
+            o.FallbackWhy = $"its image is for another game build (Seapower-Scripts.dll {FileHash.Short(c.NativeSha256)}, this game has {FileHash.Short(NativeSha256 ?? "")})";
+        else if (p.NotRunning != null)
+            o.FallbackWhy = $"{p.Label} did not run ({p.NotRunning})";
+        else if (d.NoPreparing)
+            o.FallbackWhy = NoPreparingWhy;
+        else
+        {
+            foreach (object step in Ask(p, d, o))
+                yield return step;
+            if (p.NotRunning != null && p.Decl.FailClosed)
+                StopPass(p);
+        }
+    }
+
+    // A DLL nobody claimed: every running preparer may keep it out (the first that does decides) or add report lines; none may replace it.
+    private IEnumerable<object> AskAll(Dll d, List<Outcome> outcomes)
+    {
+        foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
+        {
+            var o = new Outcome { Dll = d, By = p };
+            foreach (object step in Ask(p, d, o))
+                yield return step;
+            if (p.NotRunning != null && p.Decl.FailClosed)
+            {
+                StopPass(p);
+                yield break;
+            }
+            if (o.Decision is Decision.KeepOut or Decision.Skip)
+            {
+                outcomes.Add(o);
+                yield break;
+            }
+            if (o.Decision == Decision.Use || o.LoadFirst.Count > 0)
+            {
+                string violation = $"{p.Label} asked to replace {System.IO.Path.GetFileName(d.Path)} ({d.Folder?.Label}), which it did not claim: Keel loads it as published.";
+                p.Violations.Add(violation);
+                d.Entries?.ForEach(e => e.Warnings.Add(violation));
+            }
+            d.Entries?.ForEach(e => e.Warnings.AddRange(o.Warn));
+        }
+    }
+
+    private const string NoPreparingWhy = "its author does not allow prepared copies of it (Keel.NoPreparing)";
+
     // The pass's DLLs in mod-list order, then file name: plugin DLLs with an entry still to start, and the libraries; not the preparers.
     private List<Dll> Offered()
     {
         var own = new HashSet<string>(Declared.Select(d => Full(d.Dll)), StringComparer.OrdinalIgnoreCase);
         IEnumerable<Dll> plugins = Plugins.GroupBy(p => p.Dll, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Any(p => p.State == PluginState.Pending))
-            .Select(g => new Dll { Path = g.Key, Sha256 = g.First().Sha256, AssemblyName = g.First().AssemblyName, Folder = g.First().Folder, Entries = g.ToList(), Order = g.Min(p => p.Order) });
-        IEnumerable<Dll> libraries = Libraries.Select(l => new Dll { Path = l.Path, Sha256 = FileHash.Sha256(l.Path), AssemblyName = l.AssemblyName, Folder = l.Folder, IsLibrary = true, Order = l.Order });
+            .Select(g => new Dll { Path = g.Key, Sha256 = g.First().Sha256, AssemblyName = g.First().AssemblyName, Folder = g.First().Folder, Entries = g.ToList(), Order = g.Min(p => p.Order), NoPreparing = g.Any(p => p.NoPreparing) });
+        IEnumerable<Dll> libraries = Libraries.Select(l => new Dll { Path = l.Path, Sha256 = FileHash.Sha256(l.Path), AssemblyName = l.AssemblyName, Folder = l.Folder, IsLibrary = true, Order = l.Order, NoPreparing = l.NoPreparing });
         return libraries.Concat(plugins).Where(d => !own.Contains(Full(d.Path))).OrderBy(d => d.Order).ThenBy(d => d.IsLibrary ? 0 : 1).ToList();
     }
 
@@ -207,25 +226,8 @@ internal sealed class PreparerPass
         p.Watch.Start();
         try
         {
-            bool listed = Trusted.TryGetValue(decl.Id, out string sha);
-            p.Trusted = listed && string.Equals(sha, decl.Sha256, StringComparison.OrdinalIgnoreCase) && !Disabled.Contains(decl.Id);
-            Preparer twin = preparers.FirstOrDefault(o => o.Decl.Id == decl.Id);
-            if (twin != null)
-            {
-                p.Trusted = false;
-                p.NotRunning = $"{twin.Label} has a preparer with the same id";
-            }
-            else if (Disabled.Contains(decl.Id))
-                p.NotRunning = "it is in DisabledPreparers";
-            else if (!p.Trusted)
-                p.NotRunning = listed ? "its file changed since it was trusted" : "it is not trusted yet";
-            else if (FileHash.Sha256(decl.Dll) != decl.Sha256)
-                p.NotRunning = "its file changed since Keel scanned it";
-            else if (Crash?.HeldPreparer(decl.Id, decl.Sha256, HoldCrashers) is { } held)
-                p.NotRunning = "held after a crash: " + held;
-            else if (LoadedFrom(decl.AssemblyName) is { } elsewhere && !SamePath(elsewhere, decl.Dll))
-                p.NotRunning = $"an assembly named {decl.AssemblyName} is already loaded from {elsewhere}";
-            else
+            p.NotRunning = WhyNot(p);
+            if (p.NotRunning == null)
             {
                 Type type = Load(decl.Dll).GetType(decl.TypeName, throwOnError: true);
                 p.Begin = type.GetMethod("BeginPass", new[] { typeof(IReadOnlyDictionary<string, object>) });
@@ -246,6 +248,30 @@ internal sealed class PreparerPass
         }
         p.Watch.Stop();
         return p;
+    }
+
+    // Why Keel does not load this preparer (null: it may): a twin id, switched off, not trusted for this file, changed, held, or shadowed.
+    private string WhyNot(Preparer p)
+    {
+        PreparerDecl decl = p.Decl;
+        bool listed = Trusted.TryGetValue(decl.Id, out string sha);
+        p.Trusted = listed && string.Equals(sha, decl.Sha256, StringComparison.OrdinalIgnoreCase) && !Disabled.Contains(decl.Id);
+        if (preparers.FirstOrDefault(o => o.Decl.Id == decl.Id) is { } twin)
+        {
+            p.Trusted = false;
+            return $"{twin.Label} has a preparer with the same id";
+        }
+        if (Disabled.Contains(decl.Id))
+            return "it is in DisabledPreparers";
+        if (!p.Trusted)
+            return listed ? "its file changed since it was trusted" : "it is not trusted yet";
+        if (FileHash.Sha256(decl.Dll) != decl.Sha256)
+            return "its file changed since Keel scanned it";
+        if (Crash?.HeldPreparer(decl.Id, decl.Sha256, HoldCrashers) is { } held)
+            return "held after a crash: " + held;
+        if (LoadedFrom(decl.AssemblyName) is { } elsewhere && !SamePath(elsewhere, decl.Dll))
+            return $"an assembly named {decl.AssemblyName} is already loaded from {elsewhere}";
+        return null;
     }
 
     // On the main thread: the preparer loads what it needs (its own libraries, Cecil) here.
@@ -320,35 +346,7 @@ internal sealed class PreparerPass
         // still read as inside the call, and none of this preparer's answers of the pass are used (Validate).
         if (task.IsCompleted)
             Crash?.Mark("done", "");
-        string failed = null;
-        if (!task.IsCompleted)
-        {
-            p.NotRunning = $"Prepare did not answer within {CallLimit.TotalSeconds:0} s for {System.IO.Path.GetFileName(d.Path)}";
-            failed = p.NotRunning;
-        }
-        else if (task.IsFaulted)
-        {
-            Exception inner = Reflected.Unwrap(task.Exception?.InnerException ?? task.Exception);
-            failed = $"{p.Label} failed on it: {inner.GetType().Name}: {inner.Message}";
-        }
-        else if (task.Result != null && task.Result is not IReadOnlyDictionary<string, object>)
-            failed = $"{p.Label} gave an answer that is not a dictionary";
-        else
-        {
-            var answer = (IReadOnlyDictionary<string, object>)task.Result;
-            string decision = Text(answer, "Decision") ?? nameof(Decision.Unchanged);
-            if (Enum.GetNames(typeof(Decision)).FirstOrDefault(n => n.Equals(decision, StringComparison.OrdinalIgnoreCase)) is not { } name)
-                failed = $"{p.Label} answered '{decision}', which is not Unchanged, Use, KeepOut or Skip";
-            else
-            {
-                o.Decision = (Decision)Enum.Parse(typeof(Decision), name);
-                o.Path = Text(answer, "Path");
-                o.Audit = Text(answer, "Audit");
-                o.Reason = Text(answer, "Reason");
-                o.LoadFirst = Texts(answer, "LoadFirst");
-                o.Warn = Texts(answer, "Warn").Select(w => $"{p.Label}: {w}").ToList();
-            }
-        }
+        string failed = Answer(p, d, task, o);
         if (failed == null)
             yield break;
         if (o.Claim != null)
@@ -360,6 +358,31 @@ internal sealed class PreparerPass
         }
         else
             d.Entries?.ForEach(e => e.Warnings.Add($"{p.Label} could not check it, so it loads as published: {failed}"));
+    }
+
+    // Reads the call's answer into the outcome; null when it is a valid answer, else what went wrong.
+    private string Answer(Preparer p, Dll d, Task<object> task, Outcome o)
+    {
+        if (!task.IsCompleted)
+            return p.NotRunning = $"Prepare did not answer within {CallLimit.TotalSeconds:0} s for {System.IO.Path.GetFileName(d.Path)}";
+        if (task.IsFaulted)
+        {
+            Exception inner = Reflected.Unwrap(task.Exception?.InnerException ?? task.Exception);
+            return $"{p.Label} failed on it: {inner.GetType().Name}: {inner.Message}";
+        }
+        if (task.Result != null && task.Result is not IReadOnlyDictionary<string, object>)
+            return $"{p.Label} gave an answer that is not a dictionary";
+        var answer = (IReadOnlyDictionary<string, object>)task.Result;
+        string decision = Text(answer, "Decision") ?? nameof(Decision.Unchanged);
+        if (Enum.GetNames(typeof(Decision)).FirstOrDefault(n => n.Equals(decision, StringComparison.OrdinalIgnoreCase)) is not { } name)
+            return $"{p.Label} answered '{decision}', which is not Unchanged, Use, KeepOut or Skip";
+        o.Decision = (Decision)Enum.Parse(typeof(Decision), name);
+        o.Path = Text(answer, "Path");
+        o.Audit = Text(answer, "Audit");
+        o.Reason = Text(answer, "Reason");
+        o.LoadFirst = Texts(answer, "LoadFirst");
+        o.Warn = Texts(answer, "Warn").Select(w => $"{p.Label}: {w}").ToList();
+        return null;
     }
 
     private static void Wait(Task task, TimeSpan left)
@@ -420,6 +443,8 @@ internal sealed class PreparerPass
             return "the published file changed while it was being prepared";
         if (!claim.FitsNative(NativeSha256))
             return "its claim is for another game build";
+        if (source.NoPreparing)
+            return NoPreparingWhy;
         try
         {
             ImageFacts was = ImageFacts.Of(source.Path), now = ImageFacts.Of(full);
@@ -462,13 +487,7 @@ internal sealed class PreparerPass
             {
                 return $"Keel cannot read it: {ex.Message}";
             }
-            var sources = dlls.Where(d => d.AssemblyName == name && claims.TryGetValue(d.Sha256, out var c) && c.Count == 1 && c[0].by == p).ToList();
-            // Several copies (the same companion in two mod folders): the one beside the DLL that asks, else the first offered
-            // when all copies are the same file.
-            if (sources.Count > 1 && sources.Where(d => SameFolder(d, o.Dll)).ToList() is { Count: 1 } beside)
-                sources = beside;
-            if (sources.Count > 1 && sources.All(d => d.Sha256 == sources[0].Sha256))
-                sources = sources.Take(1).ToList();
+            List<Dll> sources = SourcesOf(name, o);
             if (sources.Count != 1)
                 return sources.Count == 0 ? $"{p.Label} claimed no DLL of this pass named {name}" : $"{sources.Count} different claimed DLLs are named {name}";
             o.FirstSources[full] = sources[0];
@@ -479,82 +498,113 @@ internal sealed class PreparerPass
         return $"it is neither in Keel's cache folder for {p.Label} nor in {p.Label}'s own folder";
     }
 
+    // The claimed DLLs of this pass a cache image of that name was made from. Several copies (the same companion in two mod folders):
+    // the one beside the DLL that asks, else the first offered when all copies are the same file.
+    private List<Dll> SourcesOf(string name, Outcome o)
+    {
+        var sources = dlls.Where(d => d.AssemblyName == name && claims.TryGetValue(d.Sha256, out var c) && c.Count == 1 && c[0].by == o.By).ToList();
+        if (sources.Count > 1 && sources.Where(d => SameFolder(d, o.Dll)).ToList() is { Count: 1 } beside)
+            sources = beside;
+        if (sources.Count > 1 && sources.All(d => d.Sha256 == sources[0].Sha256))
+            sources = sources.Take(1).ToList();
+        return sources;
+    }
+
     private void Apply(Outcome o)
     {
-        Dll d = o.Dll;
-        Preparer p = o.By;
-        string file = System.IO.Path.GetFileName(d.Path), name = System.IO.Path.GetFileNameWithoutExtension(d.Path);
-        if (o.FallbackWhy == null && o.Decision == Decision.Use && LoadedFrom(d.AssemblyName) is { } elsewhere && !SamePath(elsewhere, o.Path))
-            o.FallbackWhy = $"an assembly named {d.AssemblyName} is already loaded from {elsewhere}, so the game would keep using that copy";
-        if (o.FallbackWhy == null && o.LoadFirst.Select(f => (f, at: LoadedFrom(ImageName(f)))).FirstOrDefault(x => x.at != null && !SamePath(x.at, x.f)) is { f: not null } loaded)
-            o.FallbackWhy = $"load-first file {System.IO.Path.GetFileName(loaded.f)}: that assembly is already loaded from {loaded.at}";
-
+        o.FallbackWhy ??= AlreadyLoaded(o);
         if (o.FallbackWhy != null)
         {
-            if (o.Fallback == PreparerFallback.Hold)
-            {
-                string reason = o.FallbackWhy.StartsWith("Prepared image rejected", StringComparison.Ordinal) ? o.FallbackWhy : $"Held by {p.Label}: {o.FallbackWhy}.";
-                Hold(d, reason, PluginState.NotStarted);
-                p.HeldClaimed++;
-            }
-            else
-            {
-                string warning = $"{o.FallbackWhy}: loaded as published.";
-                d.Entries?.ForEach(e => e.Warnings.Add(warning));
-                Log($"{file} ({d.Folder?.Label}): {warning}");
-            }
+            ApplyFallback(o);
             return;
         }
-        d.Entries?.ForEach(e => e.Warnings.AddRange(o.Warn));
-        switch (o.Decision)
+        o.Dll.Entries?.ForEach(e => e.Warnings.AddRange(o.Warn));
+        if (o.Decision is Decision.KeepOut or Decision.Skip)
         {
-            case Decision.KeepOut:
-            case Decision.Skip:
-                bool keep = o.Decision == Decision.KeepOut;
-                Hold(d, $"{(keep ? "Held" : "Skipped")} by {p.Label}: {o.Reason ?? "no reason given"}", keep ? PluginState.NotStarted : PluginState.Skipped);
-                if (keep && o.Claim != null)
-                    p.HeldClaimed++;
-                else if (keep)
-                    p.HeldUnclaimed++;
-                return;
-            case Decision.Use:
-                string image = Full(o.Path), sha = FileHash.Sha256(image), audit = o.Audit != null ? ": " + o.Audit : "";
-                string indexed = IndexedPath(name);
-                if (indexed == null || SamePath(indexed, d.Path))
-                    SetIndex(name, image);
-                AddSource(image, d.Path);
-                foreach (PluginEntry e in d.Entries ?? new List<PluginEntry>())
-                {
-                    e.PreparedDll = image;
-                    e.PreparedBy = p.Label;
-                    e.PreparedSha256 = sha;
-                    e.PreparedAudit = o.Audit;
-                    Crash?.Mark("prepared", $"{e.Guid}\t{sha}\t{p.Label}");
-                }
-                p.Prepared++;
-                Log($"{file} ({d.Folder?.Label}) prepared by {p.Label}{audit}; image SHA-256 {sha}, from {image}");
-                break;
+            ApplyHold(o);
+            return;
         }
+        if (o.Decision == Decision.Use)
+            ApplyUse(o);
         foreach (string first in o.LoadFirst.Select(Full))
+            ApplyLoadFirst(o, first);
+    }
+
+    // An image whose assembly name is already loaded from another file would never be used: the game keeps the loaded one.
+    private string AlreadyLoaded(Outcome o)
+    {
+        if (o.Decision == Decision.Use && LoadedFrom(o.Dll.AssemblyName) is { } elsewhere && !SamePath(elsewhere, o.Path))
+            return $"an assembly named {o.Dll.AssemblyName} is already loaded from {elsewhere}, so the game would keep using that copy";
+        if (o.LoadFirst.Select(f => (f, at: LoadedFrom(ImageName(f)))).FirstOrDefault(x => x.at != null && !SamePath(x.at, x.f)) is { f: not null } loaded)
+            return $"load-first file {System.IO.Path.GetFileName(loaded.f)}: that assembly is already loaded from {loaded.at}";
+        return null;
+    }
+
+    private void ApplyFallback(Outcome o)
+    {
+        if (o.Fallback == PreparerFallback.Hold)
         {
-            // The hash of the file as validated now, for the report: the report is written later.
-            string firstSha = FileHash.Sha256(first);
-            foreach (PluginEntry e in d.Entries ?? new List<PluginEntry>())
-            {
-                if (!e.LoadFirst.Contains(first, StringComparer.OrdinalIgnoreCase))
-                    e.LoadFirst.Add(first);
-                e.LoadFirstSha256[first] = firstSha;
-            }
-            if (o.FirstSources.TryGetValue(first, out Dll source))
-            {
-                AddSource(first, source.Path);
-                // As for Use: a mod that asks for the companion by name gets the image, never a published copy of it (the
-                // companion's own entry may be kept out, and the index may point at another copy of the same file).
-                string companion = System.IO.Path.GetFileNameWithoutExtension(source.Path), at = IndexedPath(companion);
-                if (at == null || dlls.Any(x => x.Sha256 == source.Sha256 && SamePath(at, x.Path)))
-                    SetIndex(companion, first);
-            }
+            string reason = o.FallbackWhy.StartsWith("Prepared image rejected", StringComparison.Ordinal) ? o.FallbackWhy : $"Held by {o.By.Label}: {o.FallbackWhy}.";
+            Hold(o.Dll, reason, PluginState.NotStarted);
+            o.By.HeldClaimed++;
+            return;
         }
+        string warning = $"{o.FallbackWhy}: loaded as published.";
+        o.Dll.Entries?.ForEach(e => e.Warnings.Add(warning));
+        Log($"{System.IO.Path.GetFileName(o.Dll.Path)} ({o.Dll.Folder?.Label}): {warning}");
+    }
+
+    private void ApplyHold(Outcome o)
+    {
+        bool keep = o.Decision == Decision.KeepOut;
+        Hold(o.Dll, $"{(keep ? "Held" : "Skipped")} by {o.By.Label}: {o.Reason ?? "no reason given"}", keep ? PluginState.NotStarted : PluginState.Skipped);
+        if (keep && o.Claim != null)
+            o.By.HeldClaimed++;
+        else if (keep)
+            o.By.HeldUnclaimed++;
+    }
+
+    private void ApplyUse(Outcome o)
+    {
+        Dll d = o.Dll;
+        string image = Full(o.Path), sha = FileHash.Sha256(image), name = System.IO.Path.GetFileNameWithoutExtension(d.Path);
+        Pin(image, sha);
+        string indexed = IndexedPath(name);
+        if (indexed == null || SamePath(indexed, d.Path))
+            SetIndex(name, image);
+        AddSource(image, d.Path);
+        foreach (PluginEntry e in d.Entries ?? new List<PluginEntry>())
+        {
+            e.PreparedDll = image;
+            e.PreparedBy = o.By.Label;
+            e.PreparedSha256 = sha;
+            e.PreparedAudit = o.Audit;
+            Crash?.Mark("prepared", $"{e.Guid}\t{sha}\t{o.By.Label}");
+        }
+        o.By.Prepared++;
+        string audit = o.Audit != null ? ": " + o.Audit : "";
+        Log($"{System.IO.Path.GetFileName(d.Path)} ({d.Folder?.Label}) prepared by {o.By.Label}{audit}; image SHA-256 {sha}, from {image}");
+    }
+
+    private void ApplyLoadFirst(Outcome o, string first)
+    {
+        // The hash of the file as validated now, for the report (written later) and for Runner's check when it loads the file.
+        string firstSha = FileHash.Sha256(first);
+        Pin(first, firstSha);
+        foreach (PluginEntry e in o.Dll.Entries ?? new List<PluginEntry>())
+        {
+            if (!e.LoadFirst.Contains(first, StringComparer.OrdinalIgnoreCase))
+                e.LoadFirst.Add(first);
+            e.LoadFirstSha256[first] = firstSha;
+        }
+        if (!o.FirstSources.TryGetValue(first, out Dll source))
+            return;
+        AddSource(first, source.Path);
+        // As for Use: a mod that asks for the companion by name gets the image, never a published copy of it (the companion's own
+        // entry may be kept out, and the index may point at another copy of the same file).
+        string companion = System.IO.Path.GetFileNameWithoutExtension(source.Path), at = IndexedPath(companion);
+        if (at == null || dlls.Any(x => x.Sha256 == source.Sha256 && SamePath(at, x.Path)))
+            SetIndex(companion, first);
     }
 
     // A DLL kept out: its plugins do not start, and it leaves the library index, plugin DLL or library alike, so a mod that asks for it
@@ -592,8 +642,11 @@ internal sealed class PreparerPass
             if (p.NotRunning != null)
             {
                 string note = $"{who} did not run: {p.NotRunning}.";
-                if (!p.Trusted && !Disabled.Contains(p.Decl.Id))
-                    note += $@" To let Keel run this file, add {p.Decl.Id}={p.Decl.Sha256} to [Loading] TrustedPreparers in BepInEx\config\{Keel.Guid}.cfg.";
+                if (!p.Trusted && !Disabled.Contains(p.Decl.Id) && preparers.Count(o => o.Decl.Id == p.Decl.Id) == 1)
+                {
+                    note += " To let Keel run this file, press Trust next to it in the report (PREPARERS WAITING FOR YOUR OK).";
+                    Untrusted.Add(p.Decl);
+                }
                 if (p.Decl.FailClosed && Stopped)
                     note += $" It is FailClosed, so Keel started no plugin from the mod folders in this pass. To play without it, switch {p.Label} off in the Mods menu.";
                 else if (p.Trusted)

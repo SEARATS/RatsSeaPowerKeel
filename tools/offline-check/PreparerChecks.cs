@@ -21,6 +21,7 @@ internal static class PreparerChecks
         public List<string> Warnings = new();
         public Dictionary<string, string> Index = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> Loaded = new();
+        public Dictionary<string, string> Pins = new(StringComparer.OrdinalIgnoreCase);
         public List<SkippedDll> Skipped = new();
         public CrashGuard Crash;
         public PluginEntry A => Plugins.Single(p => p.Guid == "a");
@@ -35,14 +36,14 @@ internal static class PreparerChecks
         string native = new string('1', 64), otherNative = new string('2', 64);
         int scenario = 0;
 
-        Fixture Make(Func<string, string, string[]> claims, bool failClosed = true)
+        Fixture Make(Func<string, string, string[]> claims, bool failClosed = true, bool aOptsOut = false)
         {
             var f = new Fixture { Dir = Path.Combine(root, (scenario++).ToString()), Native = native };
             f.Cache = Path.Combine(f.Dir, "cache");
             f.Mods = Folder(f.Dir, "Mods", 0);
             f.Libs = Folder(f.Dir, "Libs", 1);
             f.Loader = Folder(f.Dir, "Loader", 2);
-            Mod(Path.Combine(f.Mods.Path, "A.dll"), "A", "a");
+            Mod(Path.Combine(f.Mods.Path, "A.dll"), "A", "a", metadata: aOptsOut ? new[] { (PreparerDecl.NoPreparingKey, "true") } : null);
             Mod(Path.Combine(f.Mods.Path, "B.dll"), "B", "b");
             Mod(Path.Combine(f.Libs.Path, "C.dll"), "C", null);
             string a = FileHash.ReadSha256(Path.Combine(f.Mods.Path, "A.dll")), c = FileHash.ReadSha256(Path.Combine(f.Libs.Path, "C.dll"));
@@ -66,6 +67,7 @@ internal static class PreparerChecks
                 Load = _ => typeof(KeelTestPreparer).Assembly, IndexedPath = n => f.Index.TryGetValue(n, out string p) ? p : null,
                 SetIndex = (n, p) => { if (p == null) f.Index.Remove(n); else f.Index[n] = p; },
                 LoadedFrom = n => f.Loaded.TryGetValue(n, out string at) ? at : null, Skipped = f.Skipped, Crash = f.Crash,
+                Pin = (path, sha) => f.Pins[Path.GetFullPath(path)] = sha,
             };
             foreach (PreparerDecl d in pass.Declared)
                 pass.Trusted[d.Id] = trust ?? d.Sha256;
@@ -119,6 +121,30 @@ internal static class PreparerChecks
         use.Crash.Mark("quit", "");
         Assembly loadedImage = Assembly.LoadFrom(use.A.PreparedDll);
         check(Keel.SourceOf(loadedImage) == original && Keel.SourceOf(typeof(PreparerChecks).Assembly) == null, "Keel.SourceOf on a loaded image and on any other assembly");
+
+        check(use.Pins.TryGetValue(use.A.PreparedDll, out string pinned) && pinned == use.A.PreparedSha256,
+            "the validated image is pinned with its SHA-256, so Runner loads it only while the file is unchanged");
+
+        // The author opted out of prepared copies.
+        Reset();
+        Fixture optOut = Make((a, c) => new[] { Hold(a) }, aOptsOut: true);
+        Answer(d => Is(d, "A.dll") ? MakeImage(optOut.Image("A.dll"), "A", "a", variant: 1) : null);
+        Pass(optOut);
+        check(optOut.A.NoPreparing && optOut.A.PreparedDll == null && optOut.A.State == PluginState.NotStarted && optOut.A.Reason.Contains("Keel.NoPreparing")
+              && !KeelTestPreparer.Asked.Any(x => x == "A.dll"), "Keel.NoPreparing: the claim's fallback applies, and the preparer is not asked for a copy");
+        Reset();
+        Fixture optOutKeep = Make((a, c) => new[] { Hold(c) }, aOptsOut: true);
+        Answer(d => Is(d, "A.dll") ? new Dictionary<string, object> { ["Decision"] = "KeepOut", ["Reason"] = "crashes on this build" } : null);
+        Pass(optOutKeep);
+        check(optOutKeep.A.State == PluginState.NotStarted && optOutKeep.A.Reason.Contains("crashes on this build"),
+            "Keel.NoPreparing does not stop a preparer from keeping the DLL out (visible in the report)");
+
+        // Not trusted yet: offered in the report.
+        Reset();
+        Fixture waiting = Make((a, c) => new[] { Original(a) }, failClosed: false);
+        run = Pass(waiting, trust: new string('0', 64));
+        check(run.Untrusted.Select(d => d.Id).SequenceEqual(new[] { Id }) && run.Notes.Any(n => n.Contains("press Trust")) && waiting.A.State == PluginState.Pending
+              && !KeelTestPreparer.Asked.Any(), "a preparer whose file is not trusted runs nothing and is offered for Trust in the report");
 
         // Use on a DLL it did not claim.
         Reset();
@@ -282,8 +308,8 @@ internal static class PreparerChecks
         Fixture untrusted = Make((a, c) => new[] { Hold(a) });
         run = Pass(untrusted, new string('0', 64));
         check(run.Stopped && untrusted.A.State == PluginState.NotStarted && KeelTestPreparer.Asked.Count == 0
-              && run.Notes.Any(n => n.Contains("changed since it was trusted") && n.Contains($"{Id}={untrusted.Found.Preparers[0].Sha256}")),
-            "a preparer whose file is not the trusted one never runs; the note says how to trust it");
+              && run.Notes.Any(n => n.Contains("changed since it was trusted") && n.Contains("press Trust")) && run.Untrusted.Count == 1,
+            "a preparer whose file is not the trusted one never runs; the note points to Trust in the report");
         Reset();
         Fixture loose = Make((a, c) => new[] { Hold(a) }, failClosed: false);
         KeelTestPreparer.OnBegin = _ => throw new InvalidOperationException("broken");

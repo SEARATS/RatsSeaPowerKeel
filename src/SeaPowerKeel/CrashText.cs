@@ -74,21 +74,8 @@ internal static class CrashText
                 case "session": v.Began = detail; break;
                 case "load":
                 case "start": v.Step = kind; v.Guid = detail; v.Preparer = null; break;
-                case "prepare":
-                    // id, file SHA-256, type root, "frames" or "main", "failclosed" or "" (PreparerMark)
-                    string[] preparer = detail.Split('\t');
-                    v.Step = kind;
-                    v.Guid = null;
-                    v.Preparer = preparer[0];
-                    v.PreparerSha256 = preparer.Length > 1 ? preparer[1] : "";
-                    v.PreparerRoot = preparer.Length > 2 && preparer[2].Length > 0 ? preparer[2] : null;
-                    v.PreparerFrames = preparer.Length <= 3 || preparer[3] != "main";
-                    v.PreparerFailClosed = preparer.Length > 4 && preparer[4] == "failclosed";
-                    break;
-                case "prepared":
-                    string[] image = detail.Split('\t');
-                    if (image.Length == 3) v.Prepared[image[0]] = (image[1], image[2]);
-                    break;
+                case "prepare": ReadPrepare(v, detail); break;
+                case "prepared": ReadPrepared(v, detail); break;
                 case "done": v.Step = null; v.Guid = null; v.Preparer = null; break;
                 case "scene": v.Scene = detail; break;
                 case "quit": quit = true; break;
@@ -116,6 +103,27 @@ internal static class CrashText
             v.Preparer = null;
         }
         return v;
+    }
+
+    // A "prepare" mark: id, file SHA-256, type root, "frames" or "main", "failclosed" or "" (PreparerMark).
+    private static void ReadPrepare(Journal v, string detail)
+    {
+        string[] preparer = detail.Split('\t');
+        v.Step = "prepare";
+        v.Guid = null;
+        v.Preparer = preparer[0];
+        v.PreparerSha256 = preparer.Length > 1 ? preparer[1] : "";
+        v.PreparerRoot = preparer.Length > 2 && preparer[2].Length > 0 ? preparer[2] : null;
+        v.PreparerFrames = preparer.Length <= 3 || preparer[3] != "main";
+        v.PreparerFailClosed = preparer.Length > 4 && preparer[4] == "failclosed";
+    }
+
+    // A "prepared" mark: plugin id, image SHA-256, preparer.
+    private static void ReadPrepared(Journal v, string detail)
+    {
+        string[] image = detail.Split('\t');
+        if (image.Length == 3)
+            v.Prepared[image[0]] = (image[1], image[2]);
     }
 
     /// <summary>Hold-list key of a preparer (Keel-held.txt and the watcher's keep-on answer): it has no plugin id of its own.</summary>

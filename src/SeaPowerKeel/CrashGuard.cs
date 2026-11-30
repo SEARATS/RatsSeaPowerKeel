@@ -266,17 +266,8 @@ internal sealed class CrashGuard
     {
         string block = !string.IsNullOrWhiteSpace(caughtStack) ? caughtStack : CrashText.CrashBlock(CrashText.ReadAll(playerPrev));
         string where = Previous.Scene != null ? $" (last scene: {Previous.Scene})" : "";
-        // Inside a preparer's call: the preparer is the cause only when nothing else ran, or its code is on top of the stack (the
-        // game and its running mods draw frames during a worker call). Otherwise the usual blame below applies.
-        preparerBlamed = CrashText.OnPreparer(Previous, block, Blamable(plugins).Select(RootOf).ToList());
-        if (preparerBlamed)
-        {
-            WriteCrashFile(block, null);
-            Short = $"Last game crashed: preparer {Previous.Preparer}";
-            string stops = Previous.PreparerFailClosed ? " It says the mods must not start without it, so while it is held no plugin from the mod folders starts." : "";
-            note($"The last game did not end normally{where}, while the preparer {Previous.Preparer} was preparing DLLs, so it is held until its file changes.{stops} Details: {KeelNames.CrashFile}.");
+        if (BlamePreparer(plugins, block, where, note))
             return null;
-        }
         PluginEntry culprit = Previous.Guid != null ? plugins.FirstOrDefault(p => p.Guid == Previous.Guid) : null;
         culpritHow = culprit == null ? null : Previous.Step == "load" ? "while Keel was loading it" : "while Keel was starting it";
         if (culprit == null)
@@ -295,6 +286,27 @@ internal sealed class CrashGuard
             note($"The last game did not end normally{where}: {culprit.Display} {culprit.Version} ({culpritHow}). Details: {KeelNames.CrashFile}.");
             return culprit;
         }
+        UnknownCrash(block, where, note);
+        return null;
+    }
+
+    // Inside a preparer's call: the preparer is the cause only when nothing else ran, or its code is on top of the stack (the game and
+    // its running mods draw frames during a worker call). Otherwise the usual blame applies.
+    private bool BlamePreparer(IReadOnlyCollection<PluginEntry> plugins, string block, string where, Action<string> note)
+    {
+        preparerBlamed = CrashText.OnPreparer(Previous, block, Blamable(plugins).Select(RootOf).ToList());
+        if (!preparerBlamed)
+            return false;
+        WriteCrashFile(block, null);
+        Short = $"Last game crashed: preparer {Previous.Preparer}";
+        string stops = Previous.PreparerFailClosed ? " It says the mods must not start without it, so while it is held no plugin from the mod folders starts." : "";
+        note($"The last game did not end normally{where}, while the preparer {Previous.Preparer} was preparing DLLs, so it is held until its file changes.{stops} Details: {KeelNames.CrashFile}.");
+        return true;
+    }
+
+    // No mod to pin it on: what the log and the journal still say (a pack being loaded, a preparer at work, recent activity).
+    private void UnknownCrash(string block, string where, Action<string> note)
+    {
         Short = "Last game crashed: cause unknown";
         string loading = "";
         if (CrashText.LastPack(block, out string packFolder, out string packFile))
@@ -307,7 +319,6 @@ internal sealed class CrashGuard
             ? $" It happened while the preparer {Previous.Preparer} was working, but its code is not on the crash's stack, so Keel does not hold it."
             : "";
         note($"The last game did not end normally{where}, and Keel cannot tell for certain which mod did it{(detail != null ? $" ({detail})" : "")}.{during}{loading}{CrashText.ActivityHint(Previous)} Details: {KeelNames.CrashFile}.");
-        return null;
     }
 
     // The game ended while a mod's preparation DLL ran (Keel-prepare.txt): that step is the cause. Preparation holds the DLL itself
