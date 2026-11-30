@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Reporting;
 
 namespace SeaPowerKeel;
 

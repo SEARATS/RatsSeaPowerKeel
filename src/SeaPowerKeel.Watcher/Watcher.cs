@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Startup;
 
 namespace SeaPowerKeel;
 

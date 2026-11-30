@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
+using SeaPowerKeel.Reporting;
+using SeaPowerKeel.UI;
 
 namespace SeaPowerKeel.Loading;
 
