@@ -1,0 +1,25 @@
+# Keel's code style, checked on every pull request (tools/style-check.ps1, .github/workflows/tests.yml).
+# It describes the style the code already has; only the rules set to warning below fail the check.
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+# CRLF like .gitattributes: the compiler hashes the bytes into the build
+end_of_line = crlf
+
+# Short object initializers stay on one line (Keel's style), long ones may wrap
+csharp_new_line_before_members_in_object_initializers = false
+csharp_new_line_before_members_in_anonymous_types = false
+
+# Fails the check: a using nothing needs
+dotnet_diagnostic.IDE0005.severity = warning
+
+[*.{csproj,props,targets,xml,json,yml}]
+indent_style = space
+indent_size = 2

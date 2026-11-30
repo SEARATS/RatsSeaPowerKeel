@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using BepInEx;
-using BepInEx.Configuration;
-using BepInEx.Logging;
 using UnityEngine;
 using SeaPowerKeel.Discovery;
 using SeaPowerKeel.UI;
