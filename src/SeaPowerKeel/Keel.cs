@@ -671,6 +671,9 @@ internal sealed partial class KeelHost : MonoBehaviour
         if (declared.Count == 0)
             yield break;
         var watch = Stopwatch.StartNew();
+        var without = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        yield return AskAboutPreparers(declared, pass, without);
+        declared.RemoveAll(d => without.Contains(d.Id));
         var run = new PreparerPass
         {
             Declared = declared, Plugins = pass.Fresh, Libraries = pass.Found.Libraries, Reload = pass.Reload,
@@ -695,6 +698,68 @@ internal sealed partial class KeelHost : MonoBehaviour
         if (!pass.Reload)
             crash?.HoldPrepared(pass.Fresh, holdCrashers.Value);
         log.LogInfo($"Preparers done ({watch.ElapsedMilliseconds} ms, frames included).");
+        StartCoroutine(TellAboutPreparers(run, pass.Fresh));
+    }
+
+    // Before the pass: a preparer this file of which the player has not said yes to is asked about in a game message box (never a
+    // silent hold, his rule 2026-11-30). Trust writes the trust, Play without leaves it out of this pass, Later and X run nothing of
+    // it. While the game waits for a blocking start it cannot draw the box: the pass then holds as usual and the box after it says so.
+    private IEnumerator AskAboutPreparers(List<PreparerDecl> declared, Pass pass, HashSet<string> without)
+    {
+        Dictionary<string, string> trusted = TrustedPreparers();
+        var disabled = new HashSet<string>(Ids(disabledPreparers.Value), StringComparer.OrdinalIgnoreCase);
+        List<PreparerDecl> asking = declared.Where(d => !disabled.Contains(d.Id)
+            && !(trusted.TryGetValue(d.Id, out string sha) && sha.Equals(d.Sha256, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (asking.Count == 0 || blockingNow)
+            yield break;
+        int held = pass.Fresh.Where(p => p.State == PluginState.Pending).Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        List<PreparerText.Ask> asks = asking.Select(d => new PreparerText.Ask
+        {
+            Label = d.Label, Sha256 = d.Sha256, TrustedSha256 = trusted.TryGetValue(d.Id, out string old) ? old : null,
+            Claimed = PreparerPass.ClaimedIn(d, pass.Fresh, pass.Found.Libraries), Held = Math.Max(0, held - 1), FailClosed = d.FailClosed,
+        }).ToList();
+        GameMessage box = GameMessage.Open(PreparerText.Question(asks), "Trust", "Play without", "Later");
+        while (box != null && box.IsOpen)
+            yield return null;
+        log.LogInfo($"Preparer question: {(box == null ? "the game could not show it" : box.Answer switch { 0 => "Trust", 1 => "Play without", _ => "Later" })} ({string.Join(", ", asking.Select(d => d.Id))}).");
+        if (box?.Answer == 0)
+            asking.ForEach(TrustPreparer);
+        else if (box?.Answer == 1)
+            without.UnionWith(asking.Select(d => d.Id));
+    }
+
+    // After the pass: one game message box with what preparers changed and held. A stopped pass shows it every time; changed and held
+    // mods only when that differs from the last start (Keel-preparers-seen.txt), so a pack that always keeps the same mods out does
+    // not ask at every start.
+    private IEnumerator TellAboutPreparers(PreparerPass run, List<PluginEntry> plugins)
+    {
+        List<PluginEntry> modified = plugins.Where(p => p.PreparedDll != null).GroupBy(p => p.Dll).Select(g => g.First()).ToList();
+        if (!run.Stopped && modified.Count == 0 && run.Held.Count == 0)
+            yield break;
+        string seenFile = Path.Combine(Paths.BepInExRootPath, "Keel-preparers-seen.txt");
+        string now = string.Join("\n", modified.Select(p => $"{p.Sha256} {p.PreparedSha256}").Concat(run.Held.Select(h => $"{h.mod} {h.why}")).OrderBy(x => x));
+        string seen = File.Exists(seenFile) ? File.ReadAllText(seenFile) : null;
+        if (!run.Stopped && seen == now)
+            yield break;
+        while (!done)
+            yield return null;
+        string by = string.Join(", ", modified.Select(p => p.PreparedBy).Concat(run.Declared.Select(d => d.Label)).Distinct());
+        GameMessage box = GameMessage.Open(PreparerText.After(by, modified.Count, run.Held, run.StopReason), "OK", "Report");
+        while (box != null && box.IsOpen)
+            yield return null;
+        if (box?.Answer == 1)
+            showWindow = true;
+        if (box != null && !run.Stopped)
+        {
+            try
+            {
+                File.WriteAllText(seenFile, now);
+            }
+            catch (Exception ex)
+            {
+                log.LogDebug($"Could not write {seenFile}: {ex.Message}");
+            }
+        }
     }
 
     // Preparers that did not run only because the player has not trusted that file yet; the report offers Trust for each.

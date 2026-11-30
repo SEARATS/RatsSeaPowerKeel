@@ -48,6 +48,18 @@ internal sealed class PreparerPass
     public readonly List<PreparerDecl> Untrusted = new();
     /// <summary>A FailClosed preparer did not run: no plugin of the pass starts.</summary>
     public bool Stopped;
+    /// <summary>Which preparer stopped the pass and why ("Label: reason"), for Keel's message box.</summary>
+    public string StopReason;
+    /// <summary>Every mod DLL a preparer (or a claim's fallback) kept out, with the reason, for Keel's message box.</summary>
+    public readonly List<(string mod, string why)> Held = new();
+
+    /// <summary>How many DLLs of these plugins and libraries the preparer claims (for the question before the pass).</summary>
+    public static int ClaimedIn(PreparerDecl decl, IEnumerable<PluginEntry> plugins, IEnumerable<LibraryDll> libraries)
+    {
+        var hashes = new HashSet<string>(plugins.Select(p => (p.Dll, p.Sha256)).Distinct().Select(x => x.Sha256)
+            .Concat(libraries.Select(l => FileHash.Sha256(l.Path))));
+        return decl.Claims.Count(c => hashes.Contains(c.SourceSha256));
+    }
 
     private enum Decision { Unchanged, Use, KeepOut, Skip }
 
@@ -612,6 +624,8 @@ internal sealed class PreparerPass
     private void Hold(Dll d, string reason, PluginState state)
     {
         string name = System.IO.Path.GetFileNameWithoutExtension(d.Path);
+        string mod = d.Folder?.Title is { Length: > 0 } title ? title : d.Folder?.Label ?? name;
+        Held.Add(($"{mod} ({System.IO.Path.GetFileName(d.Path)})", reason));
         if (SamePath(IndexedPath(name), d.Path))
             SetIndex(name, null);
         if (!d.IsLibrary)
@@ -628,6 +642,7 @@ internal sealed class PreparerPass
     private void StopPass(Preparer p)
     {
         Stopped = true;
+        StopReason = $"{p.Label}: {p.NotRunning}";
         string reason = $"Not started: {p.Label} checks every mod before it starts, and it did not run ({p.NotRunning}). To play without it, switch {p.Label} off in the Mods menu.";
         foreach (PluginEntry e in Plugins.Where(e => e.State == PluginState.Pending))
             e.Stop(PluginState.NotStarted, reason);

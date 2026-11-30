@@ -403,6 +403,30 @@ internal static class PreparerChecks
     }
 
     // A second preparer with its own id and claim, made like the first.
+    /// <summary>The message boxes say facts: what a preparer is, what each button does, the numbers.</summary>
+    public static void Texts(Action<bool, string> check)
+    {
+        Console.WriteLine("Preparer message boxes: facts, what a preparer is, what each button does");
+        string sha = new string('a', 64), old = new string('b', 64);
+        string ask = PreparerText.Question(new[] { new PreparerText.Ask { Label = "MNO", Sha256 = sha, Claimed = 37, Held = 214, FailClosed = true } });
+        check(ask.StartsWith("Preparer not trusted\n" + PreparerText.What) && ask.Contains("Changes:  up to 37 mod DLL(s)")
+              && ask.Contains("Held until you decide:  214 mod(s)") && ask.Contains("Trust: allows this pack's changes to other mods' code")
+              && ask.Contains("Play without: mods start unchanged, this start only.") && !ask.Contains("Keel"),
+            "not trusted: the title, what a preparer is, the numbers and each button; the top bar names Keel, the text does not");
+        string changed = PreparerText.Question(new[] { new PreparerText.Ask { Label = "MNO", Sha256 = sha, TrustedSha256 = old, Claimed = 2 } });
+        check(changed.StartsWith("Preparer changed since you trusted it") && changed.Contains("Trusted:  SHA-256 " + FileHash.Short(old))
+              && changed.Contains("Now:  SHA-256 " + FileHash.Short(sha)) && !changed.Contains("Held until"),
+            "changed since trusted: both hashes; no held line when the pack is not FailClosed");
+        var held = Enumerable.Range(1, 10).Select(i => ($"Mod {i}", "copy rejected")).ToList();
+        string after = PreparerText.After("MNO", 37, held, null);
+        check(after.StartsWith("Caution: modified mods running") && after.Contains("Modified:  37 mod DLL(s)") && after.Contains("not by the mods' authors")
+              && after.Contains("Held:  10 mod(s)") && after.Contains("and 2 more") && after.Contains("Bugs:  report to the pack first"),
+            "after the pass: the caution, the modified count, the held list cut after 8");
+        string stopped = PreparerText.After("MNO", 0, new List<(string, string)>(), "MNO: it is not trusted yet");
+        check(stopped.StartsWith("Mods held: a preparer did not run") && stopped.Contains("Reason:  MNO: it is not trusted yet")
+              && stopped.Contains("Trust it in the report"), "a stopped pass: the reason and how to start the mods");
+    }
+
     private static PreparerDecl Twin(Fixture f, string id, string claim)
     {
         ModFolder folder = Folder(f.Dir, "Loader2", 3);
