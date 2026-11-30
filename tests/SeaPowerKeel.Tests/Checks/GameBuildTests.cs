@@ -8,13 +8,10 @@ namespace SeaPowerKeel.Tests.Checks;
 
 public class GameBuildTests : IDisposable
 {
-    private readonly string managed = Path.Combine(Path.GetTempPath(), "keel-gamebuild-" + Guid.NewGuid().ToString("N"));
+    private readonly TempFolder temp = new();
+    private string managed => temp.Path;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(managed))
-            Directory.Delete(managed, true);
-    }
+    public void Dispose() => temp.Dispose();
 
     private static GameBuild Build(string version) => new(version, "unused");
 

@@ -97,21 +97,13 @@ public class ReportFactsTests
     [Fact]
     public void Read_takes_game_and_summary_from_the_files_of_a_BepInEx_folder()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "keel-tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, KeelNames.ReportFile), "Sea Power 0.9.3-261116\n2 running, 1 failed\n\n[FAILED] Beta 1.0 (b)\n");
+        using var dir = new TempFolder();
+        dir.Write(KeelNames.ReportFile, "Sea Power 0.9.3-261116\n2 running, 1 failed\n\n[FAILED] Beta 1.0 (b)\n");
 
-            (string game, string summary) = ReportFacts.Read(dir, null);
+        (string game, string summary) = ReportFacts.Read(dir.Path, null);
 
-            Assert.Equal("0.9.3-261116", game);
-            Assert.Equal("2 running, 1 failed: Beta 1.0", summary);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
+        Assert.Equal("0.9.3-261116", game);
+        Assert.Equal("2 running, 1 failed: Beta 1.0", summary);
     }
 
     [Fact]

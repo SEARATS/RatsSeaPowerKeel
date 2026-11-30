@@ -7,13 +7,10 @@ namespace SeaPowerKeel.Tests.Discovery;
 
 public class InfoVersionTests : IDisposable
 {
-    private readonly string folder = Path.Combine(Path.GetTempPath(), "keel-infoversion-" + Guid.NewGuid().ToString("N"));
+    private readonly TempFolder temp = new();
+    private string folder => temp.Path;
 
-    public void Dispose()
-    {
-        if (Directory.Exists(folder))
-            Directory.Delete(folder, true);
-    }
+    public void Dispose() => temp.Dispose();
 
     private static string[] Ini(string body) => ("[Language_en]\nName=X\n[Compatibility]\n;comment\n" + body).Split('\n');
 

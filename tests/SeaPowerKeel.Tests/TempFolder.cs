@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace SeaPowerKeel.Tests.Discovery;
+namespace SeaPowerKeel.Tests;
 
 /// <summary>A fresh temp folder for one test, deleted with it.</summary>
 internal sealed class TempFolder : IDisposable
@@ -10,6 +10,13 @@ internal sealed class TempFolder : IDisposable
     public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "keel-tests-" + Guid.NewGuid().ToString("N"));
 
     public TempFolder() => Directory.CreateDirectory(Path);
+
+    public string Folder(string name)
+    {
+        string path = System.IO.Path.Combine(Path, name);
+        Directory.CreateDirectory(path);
+        return path;
+    }
 
     public string Write(string name, string text, bool bom = false)
     {
