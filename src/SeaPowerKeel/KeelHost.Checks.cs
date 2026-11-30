@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using BepInEx;
-using BepInEx.Configuration;
 using BepInEx.Logging;
 using UnityEngine;
 using SeaPowerKeel.Checks;

@@ -4,8 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using BepInEx;
-using BepInEx.Configuration;
-using BepInEx.Logging;
 using UnityEngine;
 using SeaPowerKeel.Checks;
 using SeaPowerKeel.Discovery;
