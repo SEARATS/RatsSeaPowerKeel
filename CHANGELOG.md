@@ -4,12 +4,15 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
-- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it)
+- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
 - **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
   - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
   - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
   - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
   - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
+  - a crash while a helper prepares is pinned on its mod: the crash window and the next start's note name it (they said no mod was to blame)
+  - a helper that fails and a standalone preloader that fails now show as notes in the report, not only in the log
+  - the log says how many DLLs used the check made during the splash, and which changed since and were checked again
 - **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
   - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
   - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.

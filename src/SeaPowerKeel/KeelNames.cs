@@ -10,6 +10,8 @@ internal static class KeelNames
     public const ulong AlpineWorkshopId = 3832006068;          // Alpine's Mod Loader: a mod loader, not a pack
     public const string AlpineGuid = "alpine.seapower.modloader";
     public const string StubGuid = "dev.sewerlabs.seapowerkeel.stub";
+    /// <summary>AppDomain data slot: the stub's preloader failures (string[]) for Keel's report; older stubs leave it empty.</summary>
+    public const string PreloaderNotesSlot = "dev.sewerlabs.seapowerkeel.preloader-notes";
 
     // The files Keel keeps in BepInEx\.
     public const string ReportFile = "Keel-report.txt";

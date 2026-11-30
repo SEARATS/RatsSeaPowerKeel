@@ -264,7 +264,7 @@ internal static class Watcher
         return folder;
     }
 
-    private const string KeepsHappening = "\n\nIf it keeps happening, click Send report to send the logs to the R.A.T.S. developer, or Save logs and attach the file to a bug report.";
+    private const string KeepsHappening = "\n\nIf it keeps happening, click Send report to send the logs to the Keel developers, or Save logs and attach the file to a bug report.";
 
     /// <summary>The crash window's text, and the mod (or pack) it names: the same blame as Keel's at the next start (CrashGuard).</summary>
     internal static string Explain(CrashText.Journal journal, string dir, out string guid, out string name, out string detail, out string pack)
@@ -282,6 +282,12 @@ internal static class Watcher
             guid = id;
             name = mods.FirstOrDefault(m => m[0] == id)?[1] ?? id;
             return $"The game stopped while {name} was {(journal.Step == "load" ? "loading" : "starting")}, so this mod is the cause.";
+        }
+        if (CrashText.PreparingHelper(dir) is string helper)
+        {
+            name = CrashText.ModName(Path.GetDirectoryName(helper));
+            return $"The game stopped while {name} was preparing its startup data ({Path.GetFileName(helper)}), so this mod is the cause. " +
+                   "At the next start Keel skips that step until the mod is updated (when it holds out crashers); the mod itself still starts." + KeepsHappening;
         }
         int hit = CrashText.FirstHit(block, mods.Select(m => m[2]).ToList());
         if (hit >= 0)

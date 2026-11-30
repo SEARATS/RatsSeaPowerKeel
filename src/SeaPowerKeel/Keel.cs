@@ -169,6 +169,9 @@ internal sealed partial class KeelHost : MonoBehaviour
         UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
         reportPath = Path.Combine(Paths.BepInExRootPath, KeelNames.ReportFile);
         Loading.LoadingWindow.Start(config, log);      // first, so it opens before the slow steps that follow (see docs/loading-window.md)
+        // The stub already logged these; here they only reach the report.
+        if (AppDomain.CurrentDomain.GetData(KeelNames.PreloaderNotesSlot) is string[] preloaders)
+            notes.AddRange(preloaders);
         string hello = $"{Keel.Name} {Keel.Version} (stub {StubVersion}) on the {GameState.BuildName}, from {OwnPath}";
         log.LogInfo(hello);
         Window?.KeelStarted(Keel.Version, hello);
@@ -1002,6 +1005,8 @@ internal sealed partial class KeelHost : MonoBehaviour
     private HistoryPreflight keptHistory;
     private readonly Dictionary<string, Preflight.Result> keptResults = new(StringComparer.OrdinalIgnoreCase);
     private PreparedPreflight preparedChecks;
+    private int splashChecksUsed;                                   // per Check step: checks made during the splash, used as they were
+    private readonly List<string> splashChecksChanged = new();      // and DLLs that changed since, checked again
 
     private void PrepareChecks(IEnumerable<PluginEntry> plugins)
     {
@@ -1044,8 +1049,11 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             List<IGrouping<string, PluginEntry>> dlls = Keel.Plugins.Where(p => p.State == PluginState.Pending && (only == null || only(p))).GroupBy(p => p.Dll).ToList();
             var checks = new Dictionary<string, (string Declared, string[] Warnings)>(StringComparer.OrdinalIgnoreCase);
+            splashChecksUsed = 0;
+            splashChecksChanged.Clear();
             foreach (IGrouping<string, PluginEntry> dll in dlls)
                 yield return CheckDll(preflight, history, dll, appVersion, checks);
+            LogSplashChecks();
             foreach (IGrouping<string, PluginEntry> dll in dlls)
             {
                 if (!keptResults.TryGetValue(dll.Key, out Preflight.Result r) || !checks.TryGetValue(dll.Key, out var check))
@@ -1069,6 +1077,15 @@ internal sealed partial class KeelHost : MonoBehaviour
                 StopPreparingChecks();
             }
         }
+    }
+
+    // Whether the checks made during the splash were used is otherwise invisible (test 2026-11-30 could not tell).
+    private void LogSplashChecks()
+    {
+        if (splashChecksUsed == 0 && splashChecksChanged.Count == 0)
+            return;
+        string changed = splashChecksChanged.Count == 0 ? "" : $"; changed since then and checked again: {string.Join(", ", splashChecksChanged)}";
+        log.LogInfo($"Game version check: {splashChecksUsed} DLL(s) used the check made during the splash{changed}.");
     }
 
     private void StopPreparingChecks()
@@ -1095,12 +1112,16 @@ internal sealed partial class KeelHost : MonoBehaviour
         {
             log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
         }
-        if (preparedChecks?.Take(dll.Key, useResult: baselines.Length == 0) is Preflight.Result ready)
+        bool changed = false;
+        if (preparedChecks?.Take(dll.Key, baselines.Length == 0, out changed) is Preflight.Result ready)
         {
+            splashChecksUsed++;
             keptResults[dll.Key] = ready;
             checks[dll.Key] = (declared, []);
             yield break;
         }
+        if (changed)
+            splashChecksChanged.Add(Path.GetFileName(dll.Key));
         Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, dll.Key, baselines));
         while (task != null && !task.IsCompleted)
             yield return null;
@@ -1215,6 +1236,9 @@ internal sealed partial class KeelHost : MonoBehaviour
 
     private string ReportText()
     {
+        // Helpers fail on the worker during the splash; their notes join the main thread's here, where the report is made.
+        while (Preparation.Failures.TryDequeue(out string failed))
+            notes.Add(failed);
         string text = Report.Text(Keel.Plugins, Header(), notes, skippedDlls);
         if (news is { Count: > 0 })
             text += Environment.NewLine + "WHAT'S NEW SINCE THE LAST START" + Environment.NewLine + WhatsNew.Text(news).Replace("\n", Environment.NewLine);

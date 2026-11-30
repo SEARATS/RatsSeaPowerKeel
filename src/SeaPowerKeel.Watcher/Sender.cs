@@ -94,7 +94,7 @@ internal static class Sender
             kit.Style(this);
             long size = new FileInfo(zip).Length;
             FlowLayoutPanel column = kit.Column();
-            column.Controls.Add(kit.Line("Send logs to the R.A.T.S. developer?", DialogKit.Heading, DialogKit.HeadingColor, 8));
+            column.Controls.Add(kit.Line("Send logs to the Keel developers?", DialogKit.Heading, DialogKit.HeadingColor, 8));
             column.Controls.Add(kit.Line(
                 "These files go to the R.A.T.S. feedback board (hub.sewerlabs.dev), where only the mod's developer can open them. " +
                 "They are the logs of Keel, BepInEx and the game: which mods ran, errors, and your graphics card, Windows version and game settings as the game logs them. " +

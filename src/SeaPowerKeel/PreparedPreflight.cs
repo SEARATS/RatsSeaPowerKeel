@@ -64,9 +64,17 @@ internal class PreparedPreflight
         }
     }
 
-    internal Preflight.Result Take(string dll, bool useResult = true) =>
-        pending.TryRemove(dll, out Candidate candidate) && useResult && candidate.Ready is Checked ready
-        && ready.Hash == FileHash.Sha256(dll) ? ready.Result : null;
+    /// <summary>The check made during the splash, or null; <paramref name="changed"/>: there was one, but the DLL changed since.</summary>
+    internal Preflight.Result Take(string dll, bool useResult, out bool changed)
+    {
+        changed = false;
+        if (!pending.TryRemove(dll, out Candidate candidate) || !useResult || candidate.Ready is not Checked ready)
+            return null;
+        if (ready.Hash == FileHash.Sha256(dll))
+            return ready.Result;
+        changed = true;
+        return null;
+    }
 
     internal void Discard() => pending.Clear();
 }
