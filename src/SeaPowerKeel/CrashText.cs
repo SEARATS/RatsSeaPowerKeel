@@ -286,6 +286,30 @@ internal static class CrashText
         }
     }
 
+    /// <summary>
+    /// The preparation DLL that was running when the last game ended (its "running" line in Keel-prepare.txt, see Preparation), or
+    /// null. Keel rewrites the file early in the next start, so Keel itself asks Preparation; the crash window reads the file.
+    /// </summary>
+    public static string PreparingHelper(string dir) =>
+        ReadLines(Path.Combine(dir, KeelNames.PrepareFile)).Select(l => l.Split('\t'))
+            .FirstOrDefault(parts => parts.Length == 3 && parts[0] == "running")?[1];
+
+    /// <summary>The name a mod folder's _info.ini gives it, else the folder's own name.</summary>
+    public static string ModName(string folder)
+    {
+        try
+        {
+            string line = ReadLines(Path.Combine(folder, "_info.ini")).FirstOrDefault(l => l.StartsWith("Name=", StringComparison.OrdinalIgnoreCase));
+            if (line != null && line.Length > 5)
+                return line.Substring(5).Trim();
+        }
+        catch (ArgumentException)
+        {
+            // a path that is no path: the folder's name below
+        }
+        return Path.GetFileName(folder?.TrimEnd('\\', '/') ?? "");
+    }
+
     /// <summary>The file's non-empty lines; none when it cannot be read.</summary>
     public static string[] ReadLines(string path)
     {

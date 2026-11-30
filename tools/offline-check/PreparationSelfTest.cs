@@ -43,11 +43,14 @@ internal static partial class SelfTest
 
         // The game died during the run: the line is still "running" at the next start.
         File.WriteAllText(Path.Combine(root, KeelNames.PrepareFile), $"running\t{Path.GetFullPath(dll)}\t{CrashGuard.Stamp(dll)}\n");
+        Check(CrashText.PreparingHelper(root) == Path.GetFullPath(dll) && CrashText.ModName(mod) == "prep-mod"
+              && CrashText.PreparingHelper(Path.Combine(tmp, "no-such-dir")) == null,
+              "prepare: the crash window finds the helper that was running, and names its mod (no _info.ini Name: the folder)");
         seen = null;
         said = Preparation.Start(folders, root, tmp, "0.9.3", true, t => seen ??= t, _ => { }, warned.Add);
-        Check(said.Count == 2 && Preparation.For(mod).IsCompleted && seen == null
+        Check(said.Count == 1 && Preparation.CrashedHelper == Path.GetFullPath(dll) && Preparation.For(mod).IsCompleted && seen == null
               && File.ReadAllText(Path.Combine(root, KeelNames.PrepareFile)).StartsWith("held\t"),
-              "prepare: a DLL that was running when the game died is held and named, the mod is told it is done");
+              "prepare: a DLL that was running when the game died is held and kept for the crash note, the mod is told it is done");
         said = Preparation.Start(folders, root, tmp, "0.9.3", false, t => seen ??= t, _ => { }, warned.Add);
         Preparation.For(mod).Wait(10000);
         Check(seen == "prepared prep-mod", "prepare: with HoldOutCrashers off it runs anyway");
@@ -78,8 +81,9 @@ internal static partial class SelfTest
         int caller = Environment.CurrentManagedThreadId, worker = caller;
         Preparation.Start(folders, root, tmp, "0.9.3", true, _ => worker = Environment.CurrentManagedThreadId, steps.Add, warned.Add);
         Check(Preparation.For(next).Wait(10000) && worker != caller && Preparation.For(disabled).IsCompleted
-              && warned.Count == 1 && warned[0].Contains("Broken.dll") && steps.Count == 2,
-              "prepare: a broken helper completes, the next enabled helper runs off-thread and the disabled helper stays out");
+              && warned.Count == 1 && warned[0].Contains("Broken.dll") && steps.Count == 2
+              && Preparation.Failures.TryDequeue(out string failure) && failure == warned[0],
+              "prepare: a broken helper completes and is queued for the report, the next enabled helper runs off-thread and the disabled helper stays out");
 
         Console.WriteLine("Compatibility checks made on a worker during the splash");
         string checkDir = Path.Combine(tmp, "prep-check");
@@ -90,12 +94,18 @@ internal static partial class SelfTest
             File.Copy(typeof(SelfTest).Assembly.Location, file);
         var prepared = new PreparedPreflight(managed, core, "0.9.3",
             [(current, []), (changed, []), (outdated, ["[Compatibility]", "ExactVersion=0.9.2"])]);
-        Check(prepared.Completion.Wait(10000) && prepared.Take(current) != null,
+        Check(prepared.Completion.Wait(10000) && prepared.Take(current, true, out string was) != null && was == "used",
               "prepared check: a completed result is used for identical DLL bytes");
         File.AppendAllText(changed, " ");
-        Check(prepared.Take(changed) == null, "prepared check: an updated DLL falls back to the regular check");
-        Check(prepared.Take(outdated) == null, "prepared check: declared mismatches go through the method-history path");
-        Check(prepared.Take(Path.Combine(checkDir, "Other.dll")) == null, "prepared check: a DLL absent from the disk scan falls back");
+        Check(prepared.Take(changed, true, out was) == null && was == "changed since", "prepared check: an updated DLL falls back to the regular check, and says so");
+        Check(prepared.Take(outdated, true, out was) == null && was == "declared another game version",
+              "prepared check: declared mismatches go through the method-history path, and say so");
+        Check(prepared.Take(Path.Combine(checkDir, "Other.dll"), true, out was) == null && was == "not asked", "prepared check: a DLL absent from the disk scan falls back");
+        string slashed = Path.Combine(checkDir, "Slashed.dll");
+        File.Copy(typeof(SelfTest).Assembly.Location, slashed);
+        var spelled = new PreparedPreflight(managed, core, "0.9.3", [(slashed.Replace('\\', '/'), [])]);
+        Check(spelled.Completion.Wait(10000) && spelled.Take(slashed.Replace('/', '\\'), true, out was) != null && was == "used",
+              "prepared check: the same DLL with / from usersettings.ini and \\ from the game's list is one DLL");
     }
 
     // A preparation DLL written with Cecil: Prepare(streamingAssets, folders, report) reports "prepared <first folder's name>".
