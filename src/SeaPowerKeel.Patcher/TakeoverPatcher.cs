@@ -5,6 +5,8 @@ using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
 using Mono.Cecil;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Startup;
 
 namespace SeaPowerKeel.Patcher;
 

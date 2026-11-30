@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx;
 using UnityEngine;
+using SeaPowerKeel.Discovery;
 
 namespace SeaPowerKeel.Stub;
 
