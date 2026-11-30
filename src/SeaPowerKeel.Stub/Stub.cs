@@ -11,7 +11,7 @@ namespace SeaPowerKeel.Stub;
 /// <summary>
 /// Installed in <c>BepInEx\plugins</c>. Starts standalone preloaders, then boots the newest Keel from the enabled mod folders.
 /// </summary>
-[BepInPlugin(Guid, "R.A.T.S. Keel stub", "1.0.0")]
+[BepInPlugin(Guid, "Keel stub", "1.0.0")]
 public class Stub : BaseUnityPlugin
 {
     public const string Guid = KeelNames.StubGuid;
@@ -63,14 +63,14 @@ public class Stub : BaseUnityPlugin
             {
                 bool off = folders.Any(f => !f.Enabled && ModFolders.FindFile(f.Path, LoaderFile).Any());
                 Logger.LogWarning(off
-                    ? "R.A.T.S. Keel is switched off in the game's mod list: no Keel mod loads. Switch it on in Mods and restart."
-                    : "R.A.T.S. Keel is not installed (subscribe to it on the Workshop): no Keel mod loads.");
+                    ? "Keel is switched off in the game's mod list: no Keel mod loads. Switch it on in Mods and restart."
+                    : "Keel is not installed (subscribe to it on the Workshop): no Keel mod loads.");
             }
             else
             {
                 // Newest first; on a tie the one higher up in the game's mod list.
                 var pick = candidates.OrderByDescending(c => c.version).ThenBy(c => c.folder.Order).First();
-                Logger.LogInfo($"Starting R.A.T.S. Keel {pick.version} from {pick.folder.Label} ({pick.path})");
+                Logger.LogInfo($"Starting Keel {pick.version} from {pick.folder.Label} ({pick.path})");
                 Assembly loader = Assembly.LoadFrom(pick.path);
                 MethodInfo boot = loader.GetType(LoaderType, throwOnError: true)
                                         .GetMethod("Boot", BindingFlags.Public | BindingFlags.Static);
@@ -82,7 +82,7 @@ public class Stub : BaseUnityPlugin
         }
         catch (Exception ex)
         {
-            Logger.LogError($"Could not start R.A.T.S. Keel: {(ex is TargetInvocationException t && t.InnerException != null ? t.InnerException : ex)}");
+            Logger.LogError($"Could not start Keel: {(ex is TargetInvocationException t && t.InnerException != null ? t.InnerException : ex)}");
         }
     }
 
