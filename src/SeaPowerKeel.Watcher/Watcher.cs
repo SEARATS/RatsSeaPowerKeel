@@ -78,7 +78,9 @@ internal static class Watcher
         string text = Explain(journal, dir, out string guid, out string name, out string detail, out string pack);
         WriteCrashFile(journal, dir, stack, guid);
         StartWindows();
-        bool restart = Ask(text, name, detail, dir, pack != null, out bool keepOff);
+        // The switch-off box only where it acts on something: a plugin (Keel-keep.txt) or a pack (Keel-packoff.txt). A crashed
+        // preparation step names its mod but is held by Keel itself, so it gets no box (test 2026-11-30 showed one that did nothing).
+        bool restart = Ask(text, guid != null || pack != null ? name : null, detail, dir, pack != null, out bool keepOff);
         if (guid != null && !keepOff)
             TryWrite(Path.Combine(dir, KeelNames.KeepFile), guid);       // else the mod is held out as usual
         if (pack != null && keepOff)

@@ -94,12 +94,18 @@ internal static partial class SelfTest
             File.Copy(typeof(SelfTest).Assembly.Location, file);
         var prepared = new PreparedPreflight(managed, core, "0.9.3",
             [(current, []), (changed, []), (outdated, ["[Compatibility]", "ExactVersion=0.9.2"])]);
-        Check(prepared.Completion.Wait(10000) && prepared.Take(current, true, out bool was) != null && !was,
+        Check(prepared.Completion.Wait(10000) && prepared.Take(current, true, out string was) != null && was == "used",
               "prepared check: a completed result is used for identical DLL bytes");
         File.AppendAllText(changed, " ");
-        Check(prepared.Take(changed, true, out was) == null && was, "prepared check: an updated DLL falls back to the regular check, and says so");
-        Check(prepared.Take(outdated, true, out was) == null && !was, "prepared check: declared mismatches go through the method-history path");
-        Check(prepared.Take(Path.Combine(checkDir, "Other.dll"), true, out was) == null && !was, "prepared check: a DLL absent from the disk scan falls back");
+        Check(prepared.Take(changed, true, out was) == null && was == "changed since", "prepared check: an updated DLL falls back to the regular check, and says so");
+        Check(prepared.Take(outdated, true, out was) == null && was == "declared another game version",
+              "prepared check: declared mismatches go through the method-history path, and say so");
+        Check(prepared.Take(Path.Combine(checkDir, "Other.dll"), true, out was) == null && was == "not asked", "prepared check: a DLL absent from the disk scan falls back");
+        string slashed = Path.Combine(checkDir, "Slashed.dll");
+        File.Copy(typeof(SelfTest).Assembly.Location, slashed);
+        var spelled = new PreparedPreflight(managed, core, "0.9.3", [(slashed.Replace('\\', '/'), [])]);
+        Check(spelled.Completion.Wait(10000) && spelled.Take(slashed.Replace('/', '\\'), true, out was) != null && was == "used",
+              "prepared check: the same DLL with / from usersettings.ini and \\ from the game's list is one DLL");
     }
 
     // A preparation DLL written with Cecil: Prepare(streamingAssets, folders, report) reports "prepared <first folder's name>".
