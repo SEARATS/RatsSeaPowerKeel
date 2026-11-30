@@ -36,6 +36,7 @@ dotnet run -c Release --project tools/offline-check -- --inicheck "<Managed>"
 | Path | What |
 |---|---|
 | `src/SeaPowerKeel/` | The loader (`SeaPowerKeel.dll`) |
+| `src/SeaPowerKeel/<Topic>/` | The loader's parts, one folder and namespace each (below) |
 | `src/SeaPowerKeel.Stub/` | The starter file for `BepInEx\plugins` |
 | `src/SeaPowerKeel.Patcher/` | The takeover patcher |
 | `src/SeaPowerKeel.Setup/` | `KeelSetup.exe` |
@@ -44,3 +45,20 @@ dotnet run -c Release --project tools/offline-check -- --inicheck "<Managed>"
 | `tools/` | Packaging, BepInEx download, offline check, loading-window preview |
 | `docs/` | Test plans and notes, loading window, code signing policy, [for mod authors](for-mod-authors.md) |
 | `workshop/` | Workshop page text and pictures |
+
+## The loader's folders
+
+One folder per topic, its namespace named after it (`SeaPowerKeel.Crash` ...). `KeelHost`, the public API (`Keel`, `ActivityContext`, `KeelUiState`) and `Loading/` keep their namespaces.
+
+| Folder | What |
+|---|---|
+| *(root)* | `Keel.cs` (public API, KeelHost's fields, Awake, Update), `KeelHost.<Topic>.cs` (its parts), `MenuCards.cs`, log, names, model, game state |
+| `Startup/` | Early start, load-screen gate and end, takeover, Mods menu restart |
+| `Discovery/` | Mod folders, the scan, manifests, versions, required items, pack check |
+| `Checks/` | Each DLL against the game build: preflight, method history, preparations |
+| `Running/` | Start order (planner, sequencer) and the runner |
+| `AcBridge/` | Anchor Chain mods: entry, configs, loader shim |
+| `Crash/` | Crash catcher, guard, crash text and JSON |
+| `Reporting/` | The report's facts and format |
+| `UI/` | What's new, compat dialog, Options tab, palette, device input |
+| `Loading/` | The loading window |

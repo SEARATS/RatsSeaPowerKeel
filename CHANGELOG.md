@@ -4,6 +4,8 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Source in topic folders**: the loader's 49 files sit in folders with their own namespaces (`Startup`, `Discovery`, `Checks`, `Running`, `Crash` ...), and `Keel.cs` (2,200 lines) is split into one `KeelHost.<Topic>.cs` per part
+  - why: one flat folder was hard to find your way in; no change for players or mod authors ([layout](docs/building.md#the-loaders-folders))
 - **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
 - **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
   - why: the old video showed the old name; Linux players had no video
