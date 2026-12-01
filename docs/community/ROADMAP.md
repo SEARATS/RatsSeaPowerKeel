@@ -3,8 +3,6 @@
 This file is the plan and lives here on GitHub. It is discussed in Discord: one thread per wave in `#proposals`, and the
 `#roadmap` post links here.
 
-![Keel roadmap: Wave 0 to Wave 3](pictures/roadmap.jpg)
-
 ## Wave 0: ship what is already done
 
 - [x] Keel's loading window counts mods with errors again (0.7.0)
