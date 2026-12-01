@@ -1,9 +1,14 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System;
 using Mono.Cecil;
+using SeaPowerKeel.Checks;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Preparers;
+using SeaPowerKeel.Reporting;
 using SeaPowerKeel;
 
 // Preparers (Preparing.cs) on stand-in DLLs made with Mono.Cecil: a plugin, a library, a preparer that only declares itself and its
@@ -263,8 +268,11 @@ internal static class PreparerChecks
         // A load-first file's hash is the one Keel validated; no audit leaves out ": audit".
         Reset();
         Fixture noAudit = Make((a, c) => new[] { Hold(a), Hold(c) });
-        Answer(d => Is(d, "A.dll") ? new Dictionary<string, object> { ["Decision"] = "Use", ["Path"] = MakeImage(noAudit.Image("A.dll"), "A", "a", variant: 1)["Path"],
-                      ["LoadFirst"] = new[] { MakeImage(noAudit.Image("C.dll"), "C", null, variant: 1)["Path"] as string } } : null);
+        Answer(d => Is(d, "A.dll") ? new Dictionary<string, object>
+        {
+            ["Decision"] = "Use", ["Path"] = MakeImage(noAudit.Image("A.dll"), "A", "a", variant: 1)["Path"],
+            ["LoadFirst"] = new[] { MakeImage(noAudit.Image("C.dll"), "C", null, variant: 1)["Path"] as string }
+        } : null);
         run = Pass(noAudit);
         string validated = FileHash.Sha256(noAudit.Image("C.dll"));
         File.AppendAllText(noAudit.Image("C.dll"), "changed later");
@@ -377,7 +385,7 @@ internal static class PreparerChecks
         onTop.Apply(crashed.Plugins, true, notes.Add);
         onTop.Mark("quit", "");
         check(CrashText.ReadLines(Path.Combine(onTopDir, KeelNames.HeldFile)).Any(l => l.StartsWith(PreparerPass.HeldKeyPrefix + Id + "\t", StringComparison.Ordinal))
-              && notes.Single().Contains("no plugin from the mod folders starts"), "the preparer's code on top of the stack: it is held, and the note says FailClosed stops the mods");
+              && notes.Single().Contains("The mods stay held while the pack is held"), "the preparer's code on top of the stack: it is held, and the note says FailClosed stops the mods");
         string keptDir = Path.Combine(root, "crash-kept");
         Directory.CreateDirectory(keptDir);
         File.WriteAllLines(Path.Combine(keptDir, KeelNames.JournalFile), new[] { "session\tx", $"prepare\t{mainMark}" });
@@ -436,6 +444,10 @@ internal static class PreparerChecks
         string stopped = PreparerText.After("MNO", 0, new List<(string, string)>(), "it is not trusted yet", 214);
         check(stopped.StartsWith("Mods held: a preparer did not run") && stopped.Contains("Reason:  it is not trusted yet") && stopped.Contains("Held:  214 mod(s)")
               && stopped.Contains("Trust it in the report"), "a stopped pass: the reason and how to start the mods");
+        string trustHeld = PreparerPass.HeldReason("MNO", "it is not trusted yet"), crashHeld = PreparerPass.HeldReason("MNO", "held after a crash: The last game ended ...");
+        check(trustHeld == "Held until MNO runs: not trusted yet. Trust it at the top of this report, or switch the pack off in the Mods menu."
+              && crashHeld == "Held until MNO runs: held after a crash. Switch the pack off in the Mods menu to start this mod without it.",
+            "a held mod's reason: which pack, why it did not run, how to start the mod (facts only)");
     }
 
     private static PreparerDecl Twin(Fixture f, string id, string claim)

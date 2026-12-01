@@ -4,6 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using SeaPowerKeel;
+using SeaPowerKeel.Checks;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Reporting;
+using SeaPowerKeel.Running;
 
 // SeaPowerKeel.OfflineCheck <Managed folder of a game build> <BepInEx core folder> <mod folder or folder of mod folders>...
 // Scans the given mod folders the way Keel does in the game, checks every plugin DLL against the given game build and prints

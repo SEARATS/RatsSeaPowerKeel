@@ -11,6 +11,12 @@ Merged since 0.8.0, ships with the next release ([how releases work](docs/commun
   - Keel checks every copy itself (same plugins, no new references, made for this game build) and checks its SHA-256 again right before it loads it
   - authors can refuse copies of their DLL (`Keel.NoPreparing`); keeping a DLL out stays possible and shows in the report
   - the report shows each preparer and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
+- **Mod list read as the game reads it**: Keel now stops at `NumberOfModFiles` in `usersettings.ini`, like the game
+  - why: leftover `ModNDirectory` lines past that count made Keel list and start mods the game itself had not loaded
+- **Unit tests**: `tests/SeaPowerKeel.Tests` (xUnit) for start order, versions, mod list, crash text and report states, run on every pull request without game files
+  - why: the self-test needs a game folder, so CI never ran it; bugs found the hard way get a test so they stay fixed
+- **Source in topic folders**: the loader's 49 files sit in folders with their own namespaces (`Startup`, `Discovery`, `Checks`, `Running`, `Crash` ...), and `Keel.cs` (2,200 lines) is split into one `KeelHost.<Topic>.cs` per part
+  - why: one flat folder was hard to find your way in; no change for players or mod authors ([layout](docs/building.md#the-loaders-folders))
 - **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
 - **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
   - why: the old video showed the old name; Linux players had no video

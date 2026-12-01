@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using SeaPowerKeel;
+using SeaPowerKeel.Checks;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.Startup;
 
 // Preparation DLLs and the compatibility checks made on a worker during the splash (PR #16, reworked).
 internal static partial class SelfTest
