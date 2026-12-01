@@ -204,7 +204,7 @@ internal sealed partial class KeelHost
         // The whole checksum on its own line (a cut one in the DLL column made no sense, his word 2026-12-01): it is the number the
         // release's file list shows, so a player can see the file is the published one.
         if (showDll && p.Sha256.Length > 0)
-            GUILayout.Label($"SHA-256 {p.Sha256}  ·  same as the release's file list when the file is unchanged", sourceStyle);
+            GUILayout.Label($"SHA-256 {p.Sha256}  ·  as in the release's file list", sourceStyle);
         if (!string.IsNullOrEmpty(p.Reason))
             GUILayout.Label(p.Reason, bodyStyle);
         if (p.PreparedBy != null)
