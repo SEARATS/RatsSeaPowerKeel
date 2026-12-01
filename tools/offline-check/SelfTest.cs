@@ -106,8 +106,8 @@ internal static partial class SelfTest
             Console.WriteLine("Patch guard: the member and the patched method come out of the error and its stack, (taking a patch off is run in the game: Harmony does not start outside it)");
             PatchGuard();
             CrashGuardChecks(tmp);
-            PreparerChecks.Run(tmp, managed, core, Check);
-            PreparerChecks.Texts(Check);
+            CompatPackChecks.Run(tmp, managed, core, Check);
+            CompatPackChecks.Texts(Check);
             PreventionChecks(tmp, managed, core);
             SetupChecks(tmp);
             WhatsNewChecks(tmp);

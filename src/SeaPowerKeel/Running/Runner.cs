@@ -27,7 +27,7 @@ internal sealed class Runner
     private readonly GameObject host;
     private readonly Dictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> libraryIndex = new(StringComparer.OrdinalIgnoreCase);  // assembly name -> path
-    // A preparer's worker can make the runtime ask Resolve for an assembly while the main thread loads: the collections above and
+    // A compat pack's worker can make the runtime ask Resolve for an assembly while the main thread loads: the collections above and
     // keelLoaded are only touched under this lock.
     private readonly object loadLock = new();
     private readonly List<(string[] namespaces, PluginEntry plugin)> owners = new();
@@ -99,7 +99,7 @@ internal sealed class Runner
     /// </summary>
     public void AddFolders(IEnumerable<ModFolder> folders, IEnumerable<SkippedDll> skipped)
     {
-        // A preparer's worker may ask Resolve for a library meanwhile: the index is only touched under the lock.
+        // A compat pack's worker may ask Resolve for a library meanwhile: the index is only touched under the lock.
         lock (loadLock)
         {
             var versionFiltered = new HashSet<string>(skipped.Where(d => d.VersionFiltered).Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
@@ -256,7 +256,7 @@ internal sealed class Runner
             return libraryIndex.TryGetValue(name, out string p) ? p : null;
     }
 
-    /// <summary>A preparer's image in place of a published library (or plugin DLL), so mods asking for it by name get the image; null takes the name out.</summary>
+    /// <summary>A compat pack's image in place of a published library (or plugin DLL), so mods asking for it by name get the image; null takes the name out.</summary>
     public void SetIndex(string name, string path)
     {
         lock (loadLock)
@@ -268,7 +268,7 @@ internal sealed class Runner
         }
     }
 
-    // Images a preparer made, with the SHA-256 Keel validated: loaded only while the file still has it (Preparing).
+    // Images a compat pack made, with the SHA-256 Keel validated: loaded only while the file still has it (CompatPackPass).
     private readonly Dictionary<string, string> pinned = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Keel validated this image with this SHA-256: <see cref="Load"/> refuses the file if it changed since.</summary>
@@ -278,8 +278,8 @@ internal sealed class Runner
             pinned[Path.GetFullPath(path)] = sha256;
     }
 
-    /// <summary>Loads a preparer's DLL (see Preparing): the same load as a plugin's, before any plugin of the pass is loaded.</summary>
-    public Assembly LoadPreparer(string path) => Load(path);
+    /// <summary>Loads a compat pack's DLL (see CompatPackPass): the same load as a plugin's, before any plugin of the pass is loaded.</summary>
+    public Assembly LoadCompatPack(string path) => Load(path);
 
     private static string LocationOf(Assembly a)
     {
@@ -300,10 +300,10 @@ internal sealed class Runner
         {
             if (!loaded.TryGetValue(full, out Assembly a))
             {
-                // A preparer's image is checked when the pass validates it, and loaded later: a file changed in between (a worker of
-                // the preparer still writing) is not the file Keel checked.
+                // A compat pack's image is checked when the pass validates it, and loaded later: a file changed in between (a worker of
+                // the compat pack still writing) is not the file Keel checked.
                 if (pinned.TryGetValue(full, out string sha) && !string.Equals(FileHash.Sha256(full), sha, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException($"{Path.GetFileName(full)} changed after Keel checked it (prepared image, SHA-256 {FileHash.Short(sha)} when checked): Keel does not load it.");
+                    throw new IOException($"{Path.GetFileName(full)} changed after Keel checked it (copy, SHA-256 {FileHash.Short(sha)} when checked): Keel does not load it.");
                 // Already in the game (someone else loaded that very file): use that one, it is not ours.
                 a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => string.Equals(LocationOf(x), full, StringComparison.OrdinalIgnoreCase));
                 if (a == null)
@@ -361,7 +361,7 @@ internal sealed class Runner
         startupException = null;
         try
         {
-            // A preparer's validated images first (a mod that sets up its companions in its constructor finds them loaded).
+            // A compat pack's validated images first (a mod that sets up its companions in its constructor finds them loaded).
             foreach (string first in p.LoadFirst)
                 Load(first);
             asm = Load(p.LoadPath);

@@ -1,17 +1,17 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SeaPowerKeel.Preparers;
+namespace SeaPowerKeel.CompatPacks;
 
 /// <summary>
-/// The texts of Keel's game message boxes about preparers (his rule 2026-11-30: facts, no prose). The top bar says Keel, so the text
+/// The texts of Keel's game message boxes about compat packs (his rule 2026-11-30: facts, no prose). The top bar says Keel, so the text
 /// does not. Kept apart from the UI so the self-test can read them.
 /// </summary>
-internal static class PreparerText
+internal static class CompatPackText
 {
-    public const string What = "A preparer is code in a mod pack that changes other mods' code before they load.";
+    public const string What = "A compat pack is a mod pack that changes other mods' code before they load, to keep them running on this game version.";
 
-    /// <summary>One preparer the player has not said yes to (this file): never trusted, or its file changed since.</summary>
+    /// <summary>One compat pack the player has not said yes to (this file): never trusted, or its file changed since.</summary>
     public sealed class Ask
     {
         public string Label, Sha256, TrustedSha256;     // TrustedSha256: null when it was never trusted
@@ -23,10 +23,10 @@ internal static class PreparerText
     public static string Question(IList<Ask> asks)
     {
         bool changed = asks.All(a => a.TrustedSha256 != null);
-        var lines = new List<string> { changed ? "Preparer changed since you trusted it" : "Preparer not trusted", What, "" };
+        var lines = new List<string> { changed ? "Compat pack changed since you trusted it" : "Compat pack not trusted", What, "" };
         foreach (Ask a in asks)
         {
-            lines.Add($"Preparer:  {a.Label}");
+            lines.Add($"Compat pack:  {a.Label}");
             if (a.TrustedSha256 != null)
                 lines.Add($"Trusted:  SHA-256 {a.TrustedSha256}");
             lines.Add($"{(a.TrustedSha256 != null ? "Now" : "File")}:  SHA-256 {a.Sha256}");
@@ -41,13 +41,13 @@ internal static class PreparerText
         return string.Join("\n", lines);
     }
 
-    /// <summary>After the pass: what preparers changed or held. OK (0), Report (1).</summary>
-    public static string After(string preparers, int modified, IList<(string mod, string why)> held, string stopped, int stoppedHeld = 0)
+    /// <summary>After the pass: what compat packs changed or held. OK (0), Report (1).</summary>
+    public static string After(string compatPacks, int modified, IList<(string mod, string why)> held, string stopped, int stoppedHeld = 0)
     {
         var lines = new List<string>
         {
-            stopped != null ? "Mods held: a preparer did not run" : modified > 0 ? "Caution: modified mods running" : "Mods held by a preparer",
-            What, "", $"Preparer:  {preparers}",
+            stopped != null ? "Mods held: a compat pack did not run" : modified > 0 ? "Caution: modified mods running" : "Mods held by a compat pack",
+            What, "", $"Compat pack:  {compatPacks}",
         };
         if (stopped != null)
         {

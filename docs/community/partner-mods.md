@@ -24,7 +24,7 @@ The first official partner mods, and hopefully a lot more to come:
 - **Modern Naval Operations** (SEST Integration Pack): offered to test Keel against its ~200-item collection, invited to the Discord
   - needs: dependency and load-order checks for its collection (Wave 2), changing map shapes such as Arctic sea ice on the
     map layers (Wave 3)
-  - brings the preparer slot (PR #35): its pack keeps mods without the Keel API running on new builds, with the player's Trust
+  - brings the compat pack slot (PR #35): its pack keeps mods without the Keel API running on new builds, with the player's Trust
 - **AGM-114's Crimean Tom mods** are available for loader and settings testing.
   - Enable the [Crimean Tom bundle](https://steamcommunity.com/sharedfiles/filedetails/?id=3838295187) or its two standalone items,
     [Amphibs](https://steamcommunity.com/sharedfiles/filedetails/?id=3817593811) and [Deck Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3799146422).

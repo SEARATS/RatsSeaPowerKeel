@@ -280,16 +280,16 @@ internal static class Watcher
         detail = CrashText.CrashLine(block);
 
         List<string[]> mods = Mods(dir);
-        // Inside a preparer's call, by the same rule as Keel's next start (CrashText.OnPreparer). The keep-on answer is written with
-        // the preparer's hold key, so ticking it off covers the preparer as it covers a mod.
-        if (CrashText.OnPreparer(journal, block, mods.Select(m => m[2]).ToList()))
+        // Inside a compat pack's call, by the same rule as Keel's next start (CrashText.OnCompatPack). The keep-on answer is written with
+        // the compat pack's hold key, so ticking it off covers the compat pack as it covers a mod.
+        if (CrashText.OnCompatPack(journal, block, mods.Select(m => m[2]).ToList()))
         {
-            guid = CrashText.PreparerKeyPrefix + journal.Preparer;
-            name = "the preparer " + journal.Preparer;
-            string stops = journal.PreparerFailClosed
+            guid = CrashText.CompatPackKeyPrefix + journal.CompatPack;
+            name = "the compat pack " + journal.CompatPack;
+            string stops = journal.CompatPackFailClosed
                 ? " The mods stay held while the pack is held (the pack requires it). To start them anyway: untick the box below, or switch the pack off in the Mods menu."
                 : " While it is held, the DLLs it claims get their fallback.";
-            return $"The game stopped while the preparer {journal.Preparer} was preparing the mods' DLLs, so it is the cause. Keel holds it at the next start, until its file changes.{stops}";
+            return $"The game stopped while the compat pack {journal.CompatPack} was changing the mods' DLLs, so it is the cause. Keel holds it at the next start, until its file changes.{stops}";
         }
         if (journal.Guid != null)
         {

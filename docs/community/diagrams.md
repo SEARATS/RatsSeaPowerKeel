@@ -4,9 +4,9 @@
 - Small game change: permanent adapter, stays for years
 - Crazy game change: timed adapter, about 1 year, then retired (Keel warns the modder)
 - Keel extras: features the game lacks, built by Keel from game parts
-- Preparer slot: for mods that do not use the Keel API; a pack (trusted by the player) hands Keel a modified copy of a DLL before
+- Compat pack slot: for mods that do not use the Keel API; a pack (trusted by the player) hands Keel a modified copy of a DLL before
   it loads, Keel checks the copy (same plugins, references, game build, hash); a caution box says while modified copies run
-- Adapters work at every call, for mods on the API; preparers work once before loading, for the mods already on the Workshop
+- Adapters work at every call, for mods on the API; compat packs work once before loading, for the mods already on the Workshop
 - `Foo` / `Bar` / `Baz` / `Convoy` are placeholders, not real game functions
 - Part of Wave 3 of the [roadmap](ROADMAP.md)
 - The diagrams are [Mermaid](https://mermaid.js.org) code: GitHub and Obsidian draw them; a picture for a post: `mmdc -i diagrams.md -o diagrams.svg` ([Mermaid CLI](https://github.com/mermaid-js/mermaid-cli))
@@ -36,9 +36,9 @@ flowchart LR
             Timed["<b>Timed adapter</b><br/>crazy change, 1 year expiry"]
         end
         Extras["<b>Extras module</b><br/>features the game lacks"]
-        subgraph Prep["Preparer slot: before loading"]
+        subgraph Prep["Compat pack slot: before loading"]
             direction LR
-            Pack["<b>Pack's preparer</b><br/>modified copy of a DLL,<br/>trusted by the player"]
+            Pack["<b>Compat pack</b><br/>modified copy of a DLL,<br/>trusted by the player"]
             Check["<b>Keel check</b><br/>same plugins, references,<br/>game build, hash"]
             Pack --> Check
         end

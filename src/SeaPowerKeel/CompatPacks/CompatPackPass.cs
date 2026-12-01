@@ -11,27 +11,27 @@ using SeaPowerKeel.Crash;
 using SeaPowerKeel.Discovery;
 using SeaPowerKeel.Reporting;
 
-namespace SeaPowerKeel.Preparers;
+namespace SeaPowerKeel.CompatPacks;
 
 /// <summary>
-/// The preparers of one pass of StartPlugins (start-up or a Mods menu reload), before anything of the pass is checked, planned or
-/// loaded. A preparer is another mod's code that looks at every DLL of the pass and may keep one out, or hand Keel an image of its own
-/// in Keel's cache for a DLL it claimed. Keel runs a preparer only while the player trusts that exact file (TrustedPreparers), and
+/// The compat packs of one pass of StartPlugins (start-up or a Mods menu reload), before anything of the pass is checked, planned or
+/// loaded. A compat pack is another mod's code that looks at every DLL of the pass and may keep one out, or hand Keel an image of its own
+/// in Keel's cache for a DLL it claimed. Keel runs a compat pack only while the player trusts that exact file (TrustedCompatPacks), and
 /// checks every image itself before it uses it: same assembly and plugins as the original, no new references, made for this game
-/// build. The contract has only BCL types and is called by reflection, so a preparer needs no reference to Keel
-/// (docs/for-mod-authors.md, "Preparers"). Kept apart from Unity so it can be tested offline.
+/// build. The contract has only BCL types and is called by reflection, so a compat pack needs no reference to Keel
+/// (docs/for-mod-authors.md, "Compat packs"). Kept apart from Unity so it can be tested offline.
 /// </summary>
-internal sealed class PreparerPass
+internal sealed class CompatPackPass
 {
     public const int ContractVersion = 1;
-    public const string HeldKeyPrefix = CrashText.PreparerKeyPrefix;
+    public const string HeldKeyPrefix = CrashText.CompatPackKeyPrefix;
 
-    public List<PreparerDecl> Declared = new();
+    public List<CompatPackDecl> Declared = new();
     public List<PluginEntry> Plugins = new();       // the pass's new entries only
     public List<LibraryDll> Libraries = new();
     public string ManagedPath, BepInExCore, GameVersion, NativeSha256, CacheRoot;
     public bool Reload;
-    public Dictionary<string, string> Trusted = new(StringComparer.OrdinalIgnoreCase);     // preparer id -> SHA-256 of its file
+    public Dictionary<string, string> Trusted = new(StringComparer.OrdinalIgnoreCase);     // compat pack id -> SHA-256 of its file
     public HashSet<string> Disabled = new(StringComparer.OrdinalIgnoreCase);
     public CrashGuard Crash;
     public bool HoldCrashers = true;
@@ -50,17 +50,17 @@ internal sealed class PreparerPass
     public Action<string> Log = _ => { };
 
     public readonly List<string> Notes = new();
-    /// <summary>Preparers that did not run only because the player has not trusted this file yet: the report offers to trust them.</summary>
-    public readonly List<PreparerDecl> Untrusted = new();
-    /// <summary>A FailClosed preparer did not run: no plugin of the pass starts.</summary>
+    /// <summary>Compat packs that did not run only because the player has not trusted this file yet: the report offers to trust them.</summary>
+    public readonly List<CompatPackDecl> Untrusted = new();
+    /// <summary>A FailClosed compat pack did not run: no plugin of the pass starts.</summary>
     public bool Stopped;
-    /// <summary>Which preparer stopped the pass and why ("Label: reason"), for Keel's message box.</summary>
+    /// <summary>Which compat pack stopped the pass and why ("Label: reason"), for Keel's message box.</summary>
     public string StopReason;
-    /// <summary>Every mod DLL a preparer (or a claim's fallback) kept out, with the reason, for Keel's message box.</summary>
+    /// <summary>Every mod DLL a compat pack (or a claim's fallback) kept out, with the reason, for Keel's message box.</summary>
     public readonly List<(string mod, string why)> Held = new();
 
-    /// <summary>How many DLLs of these plugins and libraries the preparer claims (for the question before the pass).</summary>
-    public static int ClaimedIn(PreparerDecl decl, IEnumerable<PluginEntry> plugins, IEnumerable<LibraryDll> libraries)
+    /// <summary>How many DLLs of these plugins and libraries the compat pack claims (for the question before the pass).</summary>
+    public static int ClaimedIn(CompatPackDecl decl, IEnumerable<PluginEntry> plugins, IEnumerable<LibraryDll> libraries)
     {
         var hashes = new HashSet<string>(plugins.Select(p => (p.Dll, p.Sha256)).Distinct().Select(x => x.Sha256)
             .Concat(libraries.Select(l => FileHash.Sha256(l.Path))));
@@ -73,14 +73,14 @@ internal sealed class PreparerPass
     {
         public string Path, Sha256, AssemblyName;
         public ModFolder Folder;
-        public bool IsLibrary, NoPreparing;
+        public bool IsLibrary, NoCompatPack;
         public List<PluginEntry> Entries;
         public int Order;
     }
 
-    private sealed class Preparer
+    private sealed class CompatPack
     {
-        public PreparerDecl Decl;
+        public CompatPackDecl Decl;
         public bool Trusted;
         public string NotRunning;
         public object Instance;
@@ -95,23 +95,23 @@ internal sealed class PreparerPass
     private sealed class Outcome
     {
         public Dll Dll;
-        public Preparer By;
-        public PreparerClaim Claim;
+        public CompatPack By;
+        public CompatPackClaim Claim;
         public Decision Decision;
         public string Path, Audit, Reason;
         public List<string> LoadFirst = new(), Warn = new();
         public readonly Dictionary<string, Dll> FirstSources = new(StringComparer.OrdinalIgnoreCase);    // cache load-first file -> its published DLL (Validate)
         public string FallbackWhy;      // set: the claim's fallback applies, for this reason
-        public PreparerFallback Fallback;
+        public CompatPackFallback Fallback;
     }
 
-    private readonly List<Preparer> preparers = new();
-    private readonly Dictionary<string, List<(Preparer by, PreparerClaim claim)>> claims = new();
+    private readonly List<CompatPack> compatPacks = new();
+    private readonly Dictionary<string, List<(CompatPack by, CompatPackClaim claim)>> claims = new();
     private List<Dll> dlls;
     private DefaultAssemblyResolver resolver;
     private HashSet<string> baseReferences;
 
-    /// <summary>Steps of the pass: the caller gives the game a frame for each (a preparer's Prepare runs on a worker meanwhile).</summary>
+    /// <summary>Steps of the pass: the caller gives the game a frame for each (a compat pack's Prepare runs on a worker meanwhile).</summary>
     public IEnumerable<object> Run()
     {
         if (Declared.Count == 0)
@@ -124,7 +124,7 @@ internal sealed class PreparerPass
             var outcomes = new List<Outcome>();
             foreach (Dll d in dlls)
             {
-                List<(Preparer by, PreparerClaim claim)> claimedBy = claims.TryGetValue(d.Sha256, out var l) ? l : new();
+                List<(CompatPack by, CompatPackClaim claim)> claimedBy = claims.TryGetValue(d.Sha256, out var l) ? l : new();
                 IEnumerable<object> steps = claimedBy.Count > 0 ? AskClaimed(d, claimedBy, outcomes) : AskAll(d, outcomes);
                 foreach (object step in steps)
                     yield return step;
@@ -143,23 +143,23 @@ internal sealed class PreparerPass
         }
     }
 
-    // Loads and begins every preparer and collects the claims of the trusted ones; false when a FailClosed one stopped the pass.
+    // Loads and begins every compat pack and collects the claims of the trusted ones; false when a FailClosed one stopped the pass.
     private bool Begin()
     {
         dlls = Offered();
         foreach (string d in new[] { ManagedPath, BepInExCore, CacheRoot }.Concat(dlls.Select(x => x.Folder?.Path)).Distinct().Where(Directory.Exists))
             resolver.AddSearchDirectory(d);
-        foreach (PreparerDecl decl in Declared)
-            preparers.Add(StartOne(decl));
-        foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
+        foreach (CompatPackDecl decl in Declared)
+            compatPacks.Add(StartOne(decl));
+        foreach (CompatPack p in compatPacks.Where(p => p.NotRunning == null))
             BeginPass(p);
-        if (preparers.FirstOrDefault(p => p.Decl.FailClosed && p.NotRunning != null) is { } closed)
+        if (compatPacks.FirstOrDefault(p => p.Decl.FailClosed && p.NotRunning != null) is { } closed)
         {
             StopPass(closed);
             return false;
         }
-        foreach (Preparer p in preparers.Where(p => p.Trusted))
-            foreach (PreparerClaim c in p.Decl.Claims)
+        foreach (CompatPack p in compatPacks.Where(p => p.Trusted))
+            foreach (CompatPackClaim c in p.Decl.Claims)
             {
                 if (!claims.TryGetValue(c.SourceSha256, out var list))
                     claims[c.SourceSha256] = list = new();
@@ -170,23 +170,23 @@ internal sealed class PreparerPass
     }
 
     // A claimed DLL: only its one claimer is asked, and only when Keel could use its image (one claim, this game build, a running
-    // preparer, an author who allows prepared copies); otherwise the claim's fallback applies.
-    private IEnumerable<object> AskClaimed(Dll d, List<(Preparer by, PreparerClaim claim)> claimedBy, List<Outcome> outcomes)
+    // compat pack, an author who allows copies); otherwise the claim's fallback applies.
+    private IEnumerable<object> AskClaimed(Dll d, List<(CompatPack by, CompatPackClaim claim)> claimedBy, List<Outcome> outcomes)
     {
-        (Preparer p, PreparerClaim c) = claimedBy[0];
+        (CompatPack p, CompatPackClaim c) = claimedBy[0];
         var o = new Outcome { Dll = d, By = p, Claim = c, Fallback = c.Fallback };
         outcomes.Add(o);
         if (claimedBy.Count > 1)
         {
-            o.Fallback = claimedBy.Any(x => x.claim.Fallback == PreparerFallback.Hold) ? PreparerFallback.Hold : PreparerFallback.Original;
-            o.FallbackWhy = $"{string.Join(" and ", claimedBy.Select(x => x.by.Label))} claim it, and Keel does not chain prepared images";
+            o.Fallback = claimedBy.Any(x => x.claim.Fallback == CompatPackFallback.Hold) ? CompatPackFallback.Hold : CompatPackFallback.Original;
+            o.FallbackWhy = $"{string.Join(" and ", claimedBy.Select(x => x.by.Label))} claim it, and Keel does not chain copies";
         }
         else if (!c.FitsNative(NativeSha256))
             o.FallbackWhy = $"its image is for another game build (Seapower-Scripts.dll {FileHash.Short(c.NativeSha256)}, this game has {FileHash.Short(NativeSha256 ?? "")})";
         else if (p.NotRunning != null)
             o.FallbackWhy = $"{p.Label} did not run ({p.NotRunning})";
-        else if (d.NoPreparing)
-            o.FallbackWhy = NoPreparingWhy;
+        else if (d.NoCompatPack)
+            o.FallbackWhy = NoCompatPackWhy;
         else
         {
             foreach (object step in Ask(p, d, o))
@@ -196,10 +196,10 @@ internal sealed class PreparerPass
         }
     }
 
-    // A DLL nobody claimed: every running preparer may keep it out (the first that does decides) or add report lines; none may replace it.
+    // A DLL nobody claimed: every running compat pack may keep it out (the first that does decides) or add report lines; none may replace it.
     private IEnumerable<object> AskAll(Dll d, List<Outcome> outcomes)
     {
-        foreach (Preparer p in preparers.Where(p => p.NotRunning == null))
+        foreach (CompatPack p in compatPacks.Where(p => p.NotRunning == null))
         {
             var o = new Outcome { Dll = d, By = p };
             foreach (object step in Ask(p, d, o))
@@ -224,23 +224,23 @@ internal sealed class PreparerPass
         }
     }
 
-    private const string NoPreparingWhy = "its author does not allow prepared copies of it (Keel.NoPreparing)";
+    private const string NoCompatPackWhy = "its author does not allow copies of it (Keel.NoCompatPack)";
 
-    // The pass's DLLs in mod-list order, then file name: plugin DLLs with an entry still to start, and the libraries; not the preparers.
+    // The pass's DLLs in mod-list order, then file name: plugin DLLs with an entry still to start, and the libraries; not the compat packs.
     private List<Dll> Offered()
     {
         var own = new HashSet<string>(Declared.Select(d => Full(d.Dll)), StringComparer.OrdinalIgnoreCase);
         IEnumerable<Dll> plugins = Plugins.GroupBy(p => p.Dll, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Any(p => p.State == PluginState.Pending))
-            .Select(g => new Dll { Path = g.Key, Sha256 = g.First().Sha256, AssemblyName = g.First().AssemblyName, Folder = g.First().Folder, Entries = g.ToList(), Order = g.Min(p => p.Order), NoPreparing = g.Any(p => p.NoPreparing) });
-        IEnumerable<Dll> libraries = Libraries.Select(l => new Dll { Path = l.Path, Sha256 = FileHash.Sha256(l.Path), AssemblyName = l.AssemblyName, Folder = l.Folder, IsLibrary = true, Order = l.Order, NoPreparing = l.NoPreparing });
+            .Select(g => new Dll { Path = g.Key, Sha256 = g.First().Sha256, AssemblyName = g.First().AssemblyName, Folder = g.First().Folder, Entries = g.ToList(), Order = g.Min(p => p.Order), NoCompatPack = g.Any(p => p.NoCompatPack) });
+        IEnumerable<Dll> libraries = Libraries.Select(l => new Dll { Path = l.Path, Sha256 = FileHash.Sha256(l.Path), AssemblyName = l.AssemblyName, Folder = l.Folder, IsLibrary = true, Order = l.Order, NoCompatPack = l.NoCompatPack });
         return libraries.Concat(plugins).Where(d => !own.Contains(Full(d.Path))).OrderBy(d => d.Order).ThenBy(d => d.IsLibrary ? 0 : 1).ToList();
     }
 
-    // Trust, switch, crash hold and loading, in that order; nothing of the preparer runs before its file is known to be the trusted one.
-    private Preparer StartOne(PreparerDecl decl)
+    // Trust, switch, crash hold and loading, in that order; nothing of the compat pack runs before its file is known to be the trusted one.
+    private CompatPack StartOne(CompatPackDecl decl)
     {
-        var p = new Preparer { Decl = decl, Root = System.IO.Path.Combine(CacheRoot ?? "", decl.Id) };
+        var p = new CompatPack { Decl = decl, Root = System.IO.Path.Combine(CacheRoot ?? "", decl.Id) };
         p.Watch.Start();
         try
         {
@@ -268,32 +268,32 @@ internal sealed class PreparerPass
         return p;
     }
 
-    // Why Keel does not load this preparer (null: it may): a twin id, switched off, not trusted for this file, changed, held, or shadowed.
-    private string WhyNot(Preparer p)
+    // Why Keel does not load this compat pack (null: it may): a twin id, switched off, not trusted for this file, changed, held, or shadowed.
+    private string WhyNot(CompatPack p)
     {
-        PreparerDecl decl = p.Decl;
+        CompatPackDecl decl = p.Decl;
         bool listed = Trusted.TryGetValue(decl.Id, out string sha);
         p.Trusted = listed && string.Equals(sha, decl.Sha256, StringComparison.OrdinalIgnoreCase) && !Disabled.Contains(decl.Id);
-        if (preparers.FirstOrDefault(o => o.Decl.Id == decl.Id) is { } twin)
+        if (compatPacks.FirstOrDefault(o => o.Decl.Id == decl.Id) is { } twin)
         {
             p.Trusted = false;
-            return $"{twin.Label} has a preparer with the same id";
+            return $"{twin.Label} has a compat pack with the same id";
         }
         if (Disabled.Contains(decl.Id))
-            return "it is in DisabledPreparers";
+            return "it is in DisabledCompatPacks";
         if (!p.Trusted)
             return listed ? "its file changed since it was trusted" : "it is not trusted yet";
         if (FileHash.Sha256(decl.Dll) != decl.Sha256)
             return "its file changed since Keel scanned it";
-        if (Crash?.HeldPreparer(decl.Id, decl.Sha256, HoldCrashers) is { } held)
+        if (Crash?.HeldCompatPack(decl.Id, decl.Sha256, HoldCrashers) is { } held)
             return "held after a crash: " + held;
         if (LoadedFrom(decl.AssemblyName) is { } elsewhere && !SamePath(elsewhere, decl.Dll))
             return $"an assembly named {decl.AssemblyName} is already loaded from {elsewhere}";
         return null;
     }
 
-    // On the main thread: the preparer loads what it needs (its own libraries, Cecil) here.
-    private void BeginPass(Preparer p)
+    // On the main thread: the compat pack loads what it needs (its own libraries, Cecil) here.
+    private void BeginPass(CompatPack p)
     {
         p.Watch.Start();
         Crash?.Mark("prepare", Mark(p, frames: false));
@@ -324,11 +324,11 @@ internal sealed class PreparerPass
         }
     }
 
-    // The crash journal's "prepare" detail: with frames, the game (and its running mods) went on while the preparer worked.
-    private static string Mark(Preparer p, bool frames) =>
-        CrashText.PreparerMark(p.Decl.Id, p.Decl.Sha256, CrashGuard.RootOf(p.Decl.TypeName), frames, p.Decl.FailClosed);
+    // The crash journal's "prepare" detail: with frames, the game (and its running mods) went on while the compat pack worked.
+    private static string Mark(CompatPack p, bool frames) =>
+        CrashText.CompatPackMark(p.Decl.Id, p.Decl.Sha256, CrashGuard.RootOf(p.Decl.TypeName), frames, p.Decl.FailClosed);
 
-    private Dictionary<string, object> Facts(Preparer p, Dll d) => new()
+    private Dictionary<string, object> Facts(CompatPack p, Dll d) => new()
     {
         ["OriginalPath"] = d.Path,
         ["Sha256OfOriginal"] = d.Sha256,
@@ -344,12 +344,12 @@ internal sealed class PreparerPass
     };
 
     // One Prepare call on a worker, the game drawing frames meanwhile (during a blocking start the game waits, so Keel waits on the
-    // call). A preparer that takes longer than CallLimit gets no more calls.
-    private IEnumerable<object> Ask(Preparer p, Dll d, Outcome o)
+    // call). A compat pack that takes longer than CallLimit gets no more calls.
+    private IEnumerable<object> Ask(CompatPack p, Dll d, Outcome o)
     {
         Dictionary<string, object> facts = Facts(p, d);
         // "frames": other mod code ran during the call. At start-up no mod runs yet, so only the game's own frames ran beside it, and
-        // a game that dies then is put on the preparer even without a stack (seen in the VM 2026-11-30: FailFast leaves none).
+        // a game that dies then is put on the compat pack even without a stack (seen in the VM 2026-11-30: FailFast leaves none).
         Crash?.Mark("prepare", Mark(p, frames: !Blocking() && ModsRunning()));
         p.Watch.Start();
         var limit = Stopwatch.StartNew();
@@ -363,7 +363,7 @@ internal sealed class PreparerPass
         }
         p.Watch.Stop();
         // A worker that did not answer cannot be stopped and may still run: its "prepare" mark stays open, so a crash it causes is
-        // still read as inside the call, and none of this preparer's answers of the pass are used (Validate).
+        // still read as inside the call, and none of this compat pack's answers of the pass are used (Validate).
         if (task.IsCompleted)
             Crash?.Mark("done", "");
         string failed = Answer(p, d, task, o);
@@ -381,7 +381,7 @@ internal sealed class PreparerPass
     }
 
     // Reads the call's answer into the outcome; null when it is a valid answer, else what went wrong.
-    private string Answer(Preparer p, Dll d, Task<object> task, Outcome o)
+    private string Answer(CompatPack p, Dll d, Task<object> task, Outcome o)
     {
         if (!task.IsCompleted)
             return p.NotRunning = $"Prepare did not answer within {CallLimit.TotalSeconds:0} s for {System.IO.Path.GetFileName(d.Path)}";
@@ -422,7 +422,7 @@ internal sealed class PreparerPass
     {
         if (o.FallbackWhy != null || o.Claim == null)
             return;
-        // A preparer that stopped answering later in the pass may still be writing into its cache folder: none of its images is used.
+        // A compat pack that stopped answering later in the pass may still be writing into its cache folder: none of its images is used.
         if (o.By.NotRunning != null)
         {
             o.FallbackWhy = $"{o.By.Label} did not finish the pass ({o.By.NotRunning})";
@@ -430,7 +430,7 @@ internal sealed class PreparerPass
         }
         if (o.Decision == Decision.Use && Image(o.By, o.Dll, o.Claim, o.Path) is { } why)
         {
-            o.FallbackWhy = "Prepared image rejected: " + why;
+            o.FallbackWhy = "Copy rejected: " + why;
             o.By.Rejected++;
             return;
         }
@@ -443,14 +443,14 @@ internal sealed class PreparerPass
         {
             if (LoadFirstProblem(o, first) is not { } problem)
                 continue;
-            o.FallbackWhy = $"Prepared image rejected: load-first file {System.IO.Path.GetFileName(first)}: {problem}";
+            o.FallbackWhy = $"Copy rejected: load-first file {System.IO.Path.GetFileName(first)}: {problem}";
             o.By.Rejected++;
             return;
         }
     }
 
     // Null when the image may replace the DLL, else why not.
-    private string Image(Preparer p, Dll source, PreparerClaim claim, string path)
+    private string Image(CompatPack p, Dll source, CompatPackClaim claim, string path)
     {
         if (string.IsNullOrWhiteSpace(path))
             return "Use without a Path";
@@ -463,15 +463,15 @@ internal sealed class PreparerPass
             return "the published file changed while it was being prepared";
         if (!claim.FitsNative(NativeSha256))
             return "its claim is for another game build";
-        if (source.NoPreparing)
-            return NoPreparingWhy;
+        if (source.NoCompatPack)
+            return NoCompatPackWhy;
         try
         {
             ImageFacts was = ImageFacts.Of(source.Path), now = ImageFacts.Of(full);
             if (was.Name != now.Name || was.Version != now.Version)
                 return $"it is {now.Name} {now.Version}, the published file is {was.Name} {was.Version}";
             if (now.Declares)
-                return "it declares a preparer or claims of its own";
+                return "it declares a compat pack or claims of its own";
             var warnings = new List<string>();
             List<string> before = Shapes(Scanner.ScanDll(source.Path, source.Folder, warnings.Add, resolver));
             List<string> after = Shapes(Scanner.ScanDll(full, source.Folder, warnings.Add, resolver));
@@ -488,11 +488,11 @@ internal sealed class PreparerPass
         return null;
     }
 
-    // A load-first file: a validated image of a DLL this preparer claimed, or a file of its own folder that it does not adapt. The
+    // A load-first file: a validated image of a DLL this compat pack claimed, or a file of its own folder that it does not adapt. The
     // published DLL a cache image was made from is kept for Apply.
     private string LoadFirstProblem(Outcome o, string path)
     {
-        Preparer p = o.By;
+        CompatPack p = o.By;
         string full = Full(path);
         if (!File.Exists(full))
             return "it does not exist";
@@ -514,7 +514,7 @@ internal sealed class PreparerPass
             return Image(p, sources[0], claims[sources[0].Sha256][0].claim, full);
         }
         if (p.Decl.Folder != null && Under(full, Full(p.Decl.Folder.Path)))
-            return p.Decl.Claims.Any(c => c.SourceSha256 == FileHash.Sha256(full)) ? $"{p.Label} claims it, so only its prepared image may load" : null;
+            return p.Decl.Claims.Any(c => c.SourceSha256 == FileHash.Sha256(full)) ? $"{p.Label} claims it, so only its copy may load" : null;
         return $"it is neither in Keel's cache folder for {p.Label} nor in {p.Label}'s own folder";
     }
 
@@ -562,9 +562,9 @@ internal sealed class PreparerPass
 
     private void ApplyFallback(Outcome o)
     {
-        if (o.Fallback == PreparerFallback.Hold)
+        if (o.Fallback == CompatPackFallback.Hold)
         {
-            string reason = o.FallbackWhy.StartsWith("Prepared image rejected", StringComparison.Ordinal) ? o.FallbackWhy : $"Held by {o.By.Label}: {o.FallbackWhy}.";
+            string reason = o.FallbackWhy.StartsWith("Copy rejected", StringComparison.Ordinal) ? o.FallbackWhy : $"Held by {o.By.Label}: {o.FallbackWhy}.";
             Hold(o.Dll, reason, PluginState.NotStarted);
             o.By.HeldClaimed++;
             return;
@@ -645,20 +645,20 @@ internal sealed class PreparerPass
         Skipped.Add(new SkippedDll { Path = d.Path, Folder = d.Folder, Reason = reason });
     }
 
-    // A held DLL's reason for Keel's message box, which names the preparer above it: without "Held by <pack>: " and with "copy
+    // A held DLL's reason for Keel's message box, which names the compat pack above it: without "Held by <pack>: " and with "copy
     // rejected" for Keel's own check.
-    private string ShortReason(string reason, Preparer p)
+    private string ShortReason(string reason, CompatPack p)
     {
-        foreach (PreparerDecl d in Declared)
+        foreach (CompatPackDecl d in Declared)
             foreach (string prefix in new[] { $"Held by {d.Label}: ", $"Skipped by {d.Label}: " })
                 if (reason.StartsWith(prefix, StringComparison.Ordinal))
                     return reason.Substring(prefix.Length).TrimEnd('.');
-        return reason.StartsWith("Prepared image rejected: ", StringComparison.Ordinal) ? "copy rejected: " + reason.Substring(25) : reason;
+        return reason.StartsWith("Copy rejected: ", StringComparison.Ordinal) ? "copy rejected: " + reason.Substring(15) : reason;
     }
 
     private static bool SameFolder(Dll a, Dll b) => a.Folder != null && b.Folder != null && SamePath(a.Folder.Path, b.Folder.Path);
 
-    private void StopPass(Preparer p)
+    private void StopPass(CompatPack p)
     {
         Stopped = true;
         StopReason = Why(p.NotRunning);
@@ -682,7 +682,7 @@ internal sealed class PreparerPass
             : "Switch the pack off in the Mods menu to start this mod without it.");
     }
 
-    /// <summary>Why a preparer did not run, as a short fact: "not trusted yet", "held after a crash", "file changed since it was trusted".</summary>
+    /// <summary>Why a compat pack did not run, as a short fact: "not trusted yet", "held after a crash", "file changed since it was trusted".</summary>
     internal static string Why(string notRunning) =>
         notRunning.StartsWith("held after a crash", StringComparison.Ordinal) ? "held after a crash"
         : notRunning.StartsWith("its ", StringComparison.Ordinal) ? notRunning.Substring(4)
@@ -691,9 +691,9 @@ internal sealed class PreparerPass
 
     private void Summaries()
     {
-        foreach (Preparer p in preparers)
+        foreach (CompatPack p in compatPacks)
         {
-            string who = $"Preparer {p.Label} ({p.Decl.Id}, SHA-256 {p.Decl.Sha256})";
+            string who = $"Compat pack {p.Label} ({p.Decl.Id}, SHA-256 {p.Decl.Sha256})";
             if (p.NotRunning != null)
             {
                 string note = $"{who} did not run: {Why(p.NotRunning)}.";
@@ -701,7 +701,7 @@ internal sealed class PreparerPass
                     note += " The mods stay held until it runs (the pack requires it).";
                 else if (p.Trusted)
                     note += " The DLLs it claims got their fallback.";
-                if (!p.Trusted && !Disabled.Contains(p.Decl.Id) && preparers.Count(o => o.Decl.Id == p.Decl.Id) == 1)
+                if (!p.Trusted && !Disabled.Contains(p.Decl.Id) && compatPacks.Count(o => o.Decl.Id == p.Decl.Id) == 1)
                 {
                     note += " Trust it below, or switch the pack off in the Mods menu.";
                     Untrusted.Add(p.Decl);
@@ -724,8 +724,8 @@ internal sealed class PreparerPass
             string.Join(",", e.LoadBefore), string.Join(",", e.Incompatible), string.Join(",", e.Processes), e.StartEarly, e.BlockingStart, e.Exported, e.UsesAcConfig))
         .OrderBy(s => s, StringComparer.Ordinal).ToList();
 
-    // References any image may have besides its original's: the game's, BepInEx's and its preparer folder's assemblies.
-    private HashSet<string> Allowed(Preparer p)
+    // References any image may have besides its original's: the game's, BepInEx's and its compat pack folder's assemblies.
+    private HashSet<string> Allowed(CompatPack p)
     {
         baseReferences ??= new HashSet<string>(new[] { ManagedPath, BepInExCore }.Where(Directory.Exists)
             .SelectMany(d => Directory.GetFiles(d, "*.dll")).Select(System.IO.Path.GetFileNameWithoutExtension), StringComparer.OrdinalIgnoreCase);
@@ -751,7 +751,7 @@ internal sealed class PreparerPass
                 Name = module.Assembly.Name.Name,
                 Version = module.Assembly.Name.Version,
                 References = new HashSet<string>(module.AssemblyReferences.Select(r => r.Name), StringComparer.OrdinalIgnoreCase),
-                Declares = PreparerDecl.Metadata(module.Assembly).Any(m => m.key is PreparerDecl.TypeKey or PreparerDecl.ClaimKey),
+                Declares = CompatPackDecl.Metadata(module.Assembly).Any(m => m.key is CompatPackDecl.TypeKey or CompatPackDecl.ClaimKey),
             };
         }
     }
@@ -806,7 +806,7 @@ internal sealed class PreparerPass
             sources[Full(image)] = original;
     }
 
-    /// <summary>The published file a prepared image was made from (Keel.SourceOf), or null for any other path.</summary>
+    /// <summary>The published file a copy was made from (Keel.SourceOf), or null for any other path.</summary>
     internal static string SourceOf(string path)
     {
         if (string.IsNullOrEmpty(path))

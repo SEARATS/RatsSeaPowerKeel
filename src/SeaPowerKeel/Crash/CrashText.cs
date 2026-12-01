@@ -18,18 +18,18 @@ internal static class CrashText
     {
         /// <summary>The last session has a journal and it never reached a normal quit.</summary>
         public bool Unclean;
-        /// <summary>"load" or "start" when the session ended inside that step of a mod, "prepare" inside a preparer's call, else null.</summary>
+        /// <summary>"load" or "start" when the session ended inside that step of a mod, "prepare" inside a compat pack's call, else null.</summary>
         public string Step;
         public string Guid;
-        /// <summary>The preparer's id and file SHA-256 when <see cref="Step"/> is "prepare".</summary>
-        public string Preparer, PreparerSha256;
-        /// <summary>The root namespace of the preparer's type, which marks its frames on a stack (may be null).</summary>
-        public string PreparerRoot;
-        /// <summary>True when the game drew frames during the preparer's call (a worker call), so other code was running too.</summary>
-        public bool PreparerFrames;
-        /// <summary>True when the preparer is FailClosed: holding it keeps every plugin of the mod folders from starting.</summary>
-        public bool PreparerFailClosed;
-        /// <summary>Plugin id -> SHA-256 and preparer of the prepared image the session loaded for it (Preparing).</summary>
+        /// <summary>The compat pack's id and file SHA-256 when <see cref="Step"/> is "prepare".</summary>
+        public string CompatPack, CompatPackSha256;
+        /// <summary>The root namespace of the compat pack's type, which marks its frames on a stack (may be null).</summary>
+        public string CompatPackRoot;
+        /// <summary>True when the game drew frames during the compat pack's call (a worker call), so other code was running too.</summary>
+        public bool CompatPackFrames;
+        /// <summary>True when the compat pack is FailClosed: holding it keeps every plugin of the mod folders from starting.</summary>
+        public bool CompatPackFailClosed;
+        /// <summary>Plugin id -> SHA-256 and compat pack of the copy the session loaded for it (CompatPackPass).</summary>
         public readonly Dictionary<string, (string sha256, string by)> Prepared = new();
         public string Scene;
         public string Began;
@@ -73,10 +73,10 @@ internal static class CrashText
             {
                 case "session": v.Began = detail; break;
                 case "load":
-                case "start": v.Step = kind; v.Guid = detail; v.Preparer = null; break;
+                case "start": v.Step = kind; v.Guid = detail; v.CompatPack = null; break;
                 case "prepare": ReadPrepare(v, detail); break;
                 case "prepared": ReadPrepared(v, detail); break;
-                case "done": v.Step = null; v.Guid = null; v.Preparer = null; break;
+                case "done": v.Step = null; v.Guid = null; v.CompatPack = null; break;
                 case "scene": v.Scene = detail; break;
                 case "quit": quit = true; break;
                 case "activity":
@@ -100,25 +100,25 @@ internal static class CrashText
         {
             v.Step = null;
             v.Guid = null;
-            v.Preparer = null;
+            v.CompatPack = null;
         }
         return v;
     }
 
-    // A "prepare" mark: id, file SHA-256, type root, "frames" or "main", "failclosed" or "" (PreparerMark).
+    // A "prepare" mark: id, file SHA-256, type root, "frames" or "main", "failclosed" or "" (CompatPackMark).
     private static void ReadPrepare(Journal v, string detail)
     {
-        string[] preparer = detail.Split('\t');
+        string[] compatPack = detail.Split('\t');
         v.Step = "prepare";
         v.Guid = null;
-        v.Preparer = preparer[0];
-        v.PreparerSha256 = preparer.Length > 1 ? preparer[1] : "";
-        v.PreparerRoot = preparer.Length > 2 && preparer[2].Length > 0 ? preparer[2] : null;
-        v.PreparerFrames = preparer.Length <= 3 || preparer[3] != "main";
-        v.PreparerFailClosed = preparer.Length > 4 && preparer[4] == "failclosed";
+        v.CompatPack = compatPack[0];
+        v.CompatPackSha256 = compatPack.Length > 1 ? compatPack[1] : "";
+        v.CompatPackRoot = compatPack.Length > 2 && compatPack[2].Length > 0 ? compatPack[2] : null;
+        v.CompatPackFrames = compatPack.Length <= 3 || compatPack[3] != "main";
+        v.CompatPackFailClosed = compatPack.Length > 4 && compatPack[4] == "failclosed";
     }
 
-    // A "prepared" mark: plugin id, image SHA-256, preparer.
+    // A "prepared" mark: plugin id, image SHA-256, compat pack.
     private static void ReadPrepared(Journal v, string detail)
     {
         string[] image = detail.Split('\t');
@@ -126,28 +126,28 @@ internal static class CrashText
             v.Prepared[image[0]] = (image[1], image[2]);
     }
 
-    /// <summary>Hold-list key of a preparer (Keel-held.txt and the watcher's keep-on answer): it has no plugin id of its own.</summary>
-    public const string PreparerKeyPrefix = "preparer:";
+    /// <summary>Hold-list key of a compat pack (Keel-held.txt and the watcher's keep-on answer): it has no plugin id of its own.</summary>
+    public const string CompatPackKeyPrefix = "compatpack:";
 
     /// <summary>The journal's detail for a "prepare" mark, as <see cref="ReadJournal"/> reads it back.</summary>
-    public static string PreparerMark(string id, string sha256, string root, bool frames, bool failClosed) =>
+    public static string CompatPackMark(string id, string sha256, string root, bool frames, bool failClosed) =>
         string.Join("\t", id, sha256, root ?? "", frames ? "frames" : "main", failClosed ? "failclosed" : "");
 
     /// <summary>
-    /// Whether a session that ended inside a preparer's call is put on the preparer. It is when no game frame ran during the call
-    /// (BeginPass, or a call the game waited for), because only Keel and the preparer were running then; otherwise only when the
-    /// preparer's code is the highest mod code on the stack. Else the usual blame applies (<paramref name="modRoots"/>, as Blame
+    /// Whether a session that ended inside a compat pack's call is put on the compat pack. It is when no game frame ran during the call
+    /// (BeginPass, or a call the game waited for), because only Keel and the compat pack were running then; otherwise only when the
+    /// compat pack's code is the highest mod code on the stack. Else the usual blame applies (<paramref name="modRoots"/>, as Blame
     /// uses them). Shared by Keel and the watcher, so the crash window and the next start agree.
     /// </summary>
-    public static bool OnPreparer(Journal journal, string block, IList<string> modRoots)
+    public static bool OnCompatPack(Journal journal, string block, IList<string> modRoots)
     {
-        if (journal?.Step != "prepare" || journal.Preparer == null)
+        if (journal?.Step != "prepare" || journal.CompatPack == null)
             return false;
-        if (!journal.PreparerFrames)
+        if (!journal.CompatPackFrames)
             return true;
-        if (journal.PreparerRoot == null)
+        if (journal.CompatPackRoot == null)
             return false;
-        var roots = new List<string> { journal.PreparerRoot };
+        var roots = new List<string> { journal.CompatPackRoot };
         roots.AddRange(modRoots ?? new List<string>());
         return FirstHit(block, roots) == 0;
     }
@@ -248,7 +248,7 @@ internal static class CrashText
     /// <summary>Keel-crash.txt: what the session left, written for the session that just ended (by Keel at the next start, or by the watcher).</summary>
     public static string CrashFileText(Journal journal, string block) =>
         $"The game session started {journal.Began ?? "?"} did not end normally.\n" +
-        $"Keel was {(journal.Guid != null ? $"at the '{journal.Step}' step of {journal.Guid}" : journal.Preparer != null ? $"waiting for the preparer {journal.Preparer}" : "not loading or starting a mod")}; last scene: {journal.Scene ?? "none"}.\n\n" +
+        $"Keel was {(journal.Guid != null ? $"at the '{journal.Step}' step of {journal.Guid}" : journal.CompatPack != null ? $"waiting for the compat pack {journal.CompatPack}" : "not loading or starting a mod")}; last scene: {journal.Scene ?? "none"}.\n\n" +
         (block ?? NoRecord) + "\n" + ActivityText(journal.Activities);
 
     private static string ActivityText(List<Activity> activities)

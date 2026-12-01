@@ -6,12 +6,12 @@ using System;
 using Mono.Cecil;
 using SeaPowerKeel.Discovery;
 
-namespace SeaPowerKeel.Preparers;
+namespace SeaPowerKeel.CompatPacks;
 
-/// <summary>What a scan found besides the plugins: the preparers the DLLs declare, and the DLLs without a plugin (libraries).</summary>
+/// <summary>What a scan found besides the plugins: the compat packs the DLLs declare, and the DLLs without a plugin (libraries).</summary>
 internal sealed class ScanFindings
 {
-    public readonly List<PreparerDecl> Preparers = new();
+    public readonly List<CompatPackDecl> CompatPacks = new();
     public readonly List<LibraryDll> Libraries = new();
 }
 
@@ -21,32 +21,32 @@ internal sealed class LibraryDll
     public string Path;
     public ModFolder Folder;
     public string AssemblyName;
-    public bool NoPreparing;    // the author opted out of prepared copies (Keel.NoPreparing)
-    public int Order;       // the order of the plugins scanned after it: libraries and plugin DLLs go to a preparer in one order
+    public bool NoCompatPack;    // the author opted out of copies (Keel.NoCompatPack)
+    public int Order;       // the order of the plugins scanned after it: libraries and plugin DLLs go to a compat pack in one order
 }
 
-internal enum PreparerFallback { Original, Hold }
+internal enum CompatPackFallback { Original, Hold }
 
 /// <summary>
-/// One <c>Keel.Claim</c> of a preparer: a published DLL (by SHA-256) the preparer may replace with an image of its own, the game
+/// One <c>Keel.Claim</c> of a compat pack: a published DLL (by SHA-256) the compat pack may replace with an image of its own, the game
 /// build it made that image for (the SHA-256 of Seapower-Scripts.dll, or * for any), and what Keel does when it cannot use the image:
 /// load the DLL as published (original) or keep it out (hold). Keel reads claims as data and applies them itself.
 /// </summary>
-internal sealed class PreparerClaim
+internal sealed class CompatPackClaim
 {
     public string SourceSha256;
     public string NativeSha256;
-    public PreparerFallback Fallback;
+    public CompatPackFallback Fallback;
 
     private static readonly Regex Hex64 = new("^[0-9a-f]{64}$");
 
     public bool FitsNative(string native) => NativeSha256 == "*" || NativeSha256 == (native ?? "").ToLowerInvariant();
 
     /// <summary>"&lt;source SHA-256&gt;|native=&lt;SHA-256 or *&gt;|fallback=hold|original"; null, with the reason, for anything else.</summary>
-    public static PreparerClaim Parse(string text, out string why)
+    public static CompatPackClaim Parse(string text, out string why)
     {
         string[] parts = (text ?? "").Split('|').Select(x => x.Trim()).ToArray();
-        var claim = new PreparerClaim { SourceSha256 = parts[0].ToLowerInvariant() };
+        var claim = new CompatPackClaim { SourceSha256 = parts[0].ToLowerInvariant() };
         string fallback = null;
         foreach (string part in parts.Skip(1))
         {
@@ -68,41 +68,41 @@ internal sealed class PreparerClaim
             : claim.NativeSha256 != "*" && !Hex64.IsMatch(claim.NativeSha256) ? "native= must be the full SHA-256 of Seapower-Scripts.dll (64 hex digits) or *"
             : fallback is not ("hold" or "original") ? "fallback= must be hold or original"
             : null;
-        claim.Fallback = fallback == "hold" ? PreparerFallback.Hold : PreparerFallback.Original;
+        claim.Fallback = fallback == "hold" ? CompatPackFallback.Hold : CompatPackFallback.Original;
         return why == null ? claim : null;
     }
 }
 
 /// <summary>
-/// A preparer, declared in its DLL's assembly metadata (no reference to Keel needed):
+/// A compat pack, declared in its DLL's assembly metadata (no reference to Keel needed):
 /// <code>
-/// [assembly: AssemblyMetadata("Keel.Preparer", "MyPack.Preparer")]            // public type, public parameterless constructor
-/// [assembly: AssemblyMetadata("Keel.PreparerId", "my.pack.preparer")]
-/// [assembly: AssemblyMetadata("Keel.PreparerFailClosed", "true")]             // optional
+/// [assembly: AssemblyMetadata("Keel.CompatPack", "MyPack.Compat")]            // public type, public parameterless constructor
+/// [assembly: AssemblyMetadata("Keel.CompatPackId", "my.pack.compat")]
+/// [assembly: AssemblyMetadata("Keel.CompatPackFailClosed", "true")]             // optional
 /// [assembly: AssemblyMetadata("Keel.Claim", "&lt;source SHA-256&gt;|native=&lt;SHA-256|*&gt;|fallback=hold|original")]   // any number
 /// </code>
 /// </summary>
-internal sealed class PreparerDecl
+internal sealed class CompatPackDecl
 {
-    public const string TypeKey = "Keel.Preparer", IdKey = "Keel.PreparerId", FailClosedKey = "Keel.PreparerFailClosed", ClaimKey = "Keel.Claim";
-    /// <summary>Set by a mod's author ("true"): Keel never loads a preparer's copy of this DLL in its place (keeping it out stays possible).</summary>
-    public const string NoPreparingKey = "Keel.NoPreparing";
+    public const string TypeKey = "Keel.CompatPack", IdKey = "Keel.CompatPackId", FailClosedKey = "Keel.CompatPackFailClosed", ClaimKey = "Keel.Claim";
+    /// <summary>Set by a mod's author ("true"): Keel never loads a compat pack's copy of this DLL in its place (keeping it out stays possible).</summary>
+    public const string NoCompatPackKey = "Keel.NoCompatPack";
 
     public static bool OptsOut(AssemblyDefinition assembly) =>
-        Metadata(assembly).Any(m => m.key == NoPreparingKey && (m.value ?? "").Trim().Equals("true", StringComparison.OrdinalIgnoreCase));
+        Metadata(assembly).Any(m => m.key == NoCompatPackKey && (m.value ?? "").Trim().Equals("true", StringComparison.OrdinalIgnoreCase));
 
     public string Id, TypeName, Dll, Sha256, AssemblyName;
     public Version Version;
     public bool FailClosed;
     public ModFolder Folder;
-    public readonly List<PreparerClaim> Claims = new();
+    public readonly List<CompatPackClaim> Claims = new();
 
     public string Label => Folder?.Title.Length > 0 ? Folder.Title : Folder?.Label ?? Path.GetFileNameWithoutExtension(Dll);
 
     private static readonly Regex IdShape = new("^[A-Za-z0-9._-]+$");
 
-    /// <summary>The DLL's preparer, or null when it declares none (or declares one Keel cannot use: <paramref name="warn"/> says why).</summary>
-    public static PreparerDecl Read(AssemblyDefinition assembly, string dll, ModFolder folder, Action<string> warn)
+    /// <summary>The DLL's compat pack, or null when it declares none (or declares one Keel cannot use: <paramref name="warn"/> says why).</summary>
+    public static CompatPackDecl Read(AssemblyDefinition assembly, string dll, ModFolder folder, Action<string> warn)
     {
         List<(string key, string value)> meta = Metadata(assembly).ToList();
         string type = meta.FirstOrDefault(m => m.key == TypeKey).value;
@@ -111,10 +111,10 @@ internal sealed class PreparerDecl
         string id = meta.FirstOrDefault(m => m.key == IdKey).value?.Trim();
         if (string.IsNullOrEmpty(id) || !IdShape.IsMatch(id))
         {
-            warn($"{Path.GetFileName(dll)} in {folder?.Label} declares a preparer without a usable {IdKey} (letters, digits, '.', '_' and '-'): Keel does not run it.");
+            warn($"{Path.GetFileName(dll)} in {folder?.Label} declares a compat pack without a usable {IdKey} (letters, digits, '.', '_' and '-'): Keel does not run it.");
             return null;
         }
-        var decl = new PreparerDecl
+        var decl = new CompatPackDecl
         {
             Id = id, TypeName = type.Trim(), Dll = dll, Folder = folder, Sha256 = FileHash.Sha256(dll),
             AssemblyName = assembly.Name.Name, Version = assembly.Name.Version,
@@ -122,7 +122,7 @@ internal sealed class PreparerDecl
         };
         foreach ((string _, string value) in meta.Where(m => m.key == ClaimKey))
         {
-            PreparerClaim claim = PreparerClaim.Parse(value, out string why);
+            CompatPackClaim claim = CompatPackClaim.Parse(value, out string why);
             if (claim != null)
                 decl.Claims.Add(claim);
             else
