@@ -282,7 +282,7 @@ internal sealed class CrashGuard
         if (culprit == null && (Preparation.CrashedHelper ?? CrashText.PreparingHelper(dir)) is string helper)
             return PreparingCrash(block, where, helper, note);
         if (culprit != null && Previous.Prepared.TryGetValue(culprit.Guid, out var image))
-            culpritHow = $"loaded as prepared by {image.by}, {culpritHow}";
+            culpritHow = $"loaded as a copy changed by {image.by}, {culpritHow}";
         WriteCrashFile(block, culprit);
         if (culprit != null)
         {

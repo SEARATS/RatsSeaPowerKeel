@@ -116,7 +116,7 @@ internal static class CompatPackChecks
               && use.A.PreparedSha256 == FileHash.Sha256(use.Image("A.dll")) && use.A.State == PluginState.Pending,
             "Use on a claimed DLL: Keel loads the image, while Dll and its SHA-256 stay the published file's");
         check(use.Index["A"] == use.A.PreparedDll && CompatPackPass.SourceOf(use.A.PreparedDll) == original, "the library index hands out the image, and Keel.SourceOf names the published file");
-        check(run.Notes.Any(n => n.Contains("trusted") && n.Contains("1 claimed, 1 prepared")), "the compat pack's summary note counts what it did");
+        check(run.Notes.Any(n => n.Contains("trusted") && n.Contains("1 claimed, 1 changed")), "the compat pack's summary note counts what it did");
         string report = Report.Text(use.Plugins, "test", run.Notes);
         check(report.Contains("changed by Loader: 2 calls rewritten; image SHA-256 " + use.A.PreparedSha256) && report.Contains("SHA-256 " + originalSha),
             "the report names the compat pack, its audit and both hashes");
@@ -405,7 +405,7 @@ internal static class CompatPackChecks
         notes.Clear();
         held.Apply(stamped.Plugins, true, notes.Add);
         string line = CrashText.ReadLines(Path.Combine(stampDir, KeelNames.HeldFile)).Single();
-        check(stamped.A.State == PluginState.Pending && line.Contains("|" + new string('5', 64)) && notes.Single().Contains("loaded as prepared by Loader"),
+        check(stamped.A.State == PluginState.Pending && line.Contains("|" + new string('5', 64)) && notes.Single().Contains("loaded as a copy changed by Loader"),
             "a crash in a prepared plugin: the hold stamp carries the image's SHA-256 and waits for the compat packs");
         stamped.A.PreparedSha256 = new string('5', 64);
         held.HoldPrepared(stamped.Plugins, true);

@@ -460,7 +460,7 @@ internal sealed class CompatPackPass
         if (!File.Exists(full))
             return $"{full} does not exist";
         if (FileHash.Sha256(source.Path) != source.Sha256)
-            return "the published file changed while it was being prepared";
+            return "the published file changed while the pack made its copy";
         if (!claim.FitsNative(NativeSha256))
             return "its claim is for another game build";
         if (source.NoCompatPack)
@@ -603,7 +603,7 @@ internal sealed class CompatPackPass
         }
         o.By.Prepared++;
         string audit = o.Audit != null ? ": " + o.Audit : "";
-        Log($"{System.IO.Path.GetFileName(d.Path)} ({d.Folder?.Label}) prepared by {o.By.Label}{audit}; image SHA-256 {sha}, from {image}");
+        Log($"{System.IO.Path.GetFileName(d.Path)} ({d.Folder?.Label}) changed by {o.By.Label}{audit}; image SHA-256 {sha}, from {image}");
     }
 
     private void ApplyLoadFirst(Outcome o, string first)
@@ -712,7 +712,7 @@ internal sealed class CompatPackPass
                 continue;
             }
             int notHere = p.Decl.Claims.Count(c => !dlls.Any(d => d.Sha256 == c.SourceSha256));
-            Notes.Add($"{who}: trusted, {p.Watch.ElapsedMilliseconds} ms; {p.Decl.Claims.Count} claimed, {p.Prepared} prepared, {p.HeldClaimed} held (claimed), " +
+            Notes.Add($"{who}: trusted, {p.Watch.ElapsedMilliseconds} ms; {p.Decl.Claims.Count} claimed, {p.Prepared} changed, {p.HeldClaimed} held (claimed), " +
                       $"{p.HeldUnclaimed} held (unclaimed), {p.Rejected} rejected, {notHere} not present.");
             Notes.AddRange(p.Violations);
         }
