@@ -123,6 +123,13 @@ file is never changed.
   `[Loading] TrustedPreparers` in `BepInEx\config\dev.sewerlabs.seapowerkeel.cfg`; it runs from the next start or Mods menu reload.
   Every update of the preparer changes its SHA-256 and needs a new Trust. A pack's installer does not write this entry: the yes is
   the player's. `[Loading] DisabledPreparers` takes ids.
+- **What players see** (the test pack in the test VM):
+
+  | Before the mods start | In the report |
+  |---|---|
+  | ![Question box: preparer not trusted](pictures/preparers/question-box.png) | ![Report card: waiting for your OK](pictures/preparers/report-card.png) |
+  | **After the start, mods changed** | **After the start, the pack did not run** |
+  | ![Caution box: modified mods running](pictures/preparers/caution-box.png) | ![Held box: a preparer did not run](pictures/preparers/held-box.png) |
 - **The contract** (BCL types only, found by reflection):
   ```csharp
   public void BeginPass(IReadOnlyDictionary<string, object> pass);
