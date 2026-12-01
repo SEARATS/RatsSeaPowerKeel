@@ -249,6 +249,15 @@ internal sealed class CrashGuard
         SaveHeld(HoldOut(plugins, held, hold));
     }
 
+    // The game ran out of memory: the mod on top of the stack only asked for memory at the wrong moment, so none is held.
+    private PluginEntry OutOfMemoryCrash(string block, string where, Action<string> note)
+    {
+        WriteCrashFile(block, null);
+        Short = "Last game ran out of memory";
+        note($"The last game ran out of memory{where} ({CrashText.CrashLine(block)}). The code running at that moment is not the cause, so no mod is held. Details: {KeelNames.CrashFile}.");
+        return null;
+    }
+
     /// <summary>A line for the log at info level only (set by <see cref="Apply"/>), or null.</summary>
     public string QuietNote;
 
@@ -262,6 +271,8 @@ internal sealed class CrashGuard
         string where = Previous.Scene != null ? $" (last scene: {Previous.Scene})" : "";
         PluginEntry culprit = Previous.Guid != null ? plugins.FirstOrDefault(p => p.Guid == Previous.Guid) : null;
         culpritHow = culprit == null ? null : Previous.Step == "load" ? "while Keel was loading it" : "while Keel was starting it";
+        if (culprit == null && CrashText.OutOfMemory(block, playerPrev))
+            return OutOfMemoryCrash(block, where, note);
         if (culprit == null)
         {
             culprit = Blame(block, plugins);

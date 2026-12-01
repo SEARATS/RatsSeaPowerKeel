@@ -906,6 +906,17 @@ internal static partial class SelfTest
         Check(!CrashText.InObjectSearch(searchBelow), "a search below the mod's own frame does not clear the mod");
         Check(CrashText.InObjectSearch("  at UnityEngine.Object.FindObjectOfType (System.Type type) [0x00000]\n  at SeaPowerKeel.GameState.Find (System.Type type)"), "the managed 'at' form is read too");
 
+        // Hub group 43: Unity's out-of-memory breakpoint names no mod when the log shows the failed allocation.
+        string oomBlock = "Crash: exception (0x80000003) in UnityPlayer.dll\n0x01 (Mono JIT code) SeaPowerTopo.OverlayRenderer:UploadMips ()";
+        string oomLog = Path.Combine(Path.GetTempPath(), "keel-selftest-oom.log"), okLog = Path.Combine(Path.GetTempPath(), "keel-selftest-ok.log");
+        File.WriteAllText(oomLog, "loading\nCould not allocate memory: System out of memory!\nTrying to allocate: 67108864B\n");
+        File.WriteAllText(okLog, "loading\nall fine\n");
+        Check(CrashText.OutOfMemory(oomBlock, oomLog), "a breakpoint after a failed allocation is an out-of-memory crash");
+        Check(!CrashText.OutOfMemory(oomBlock, okLog), "a breakpoint without a failed allocation in the log is not");
+        Check(!CrashText.OutOfMemory(search, oomLog), "an access violation is not, whatever the log says");
+        Check(!CrashText.OutOfMemory(oomBlock, null), "no log, no out-of-memory verdict");
+        File.Delete(oomLog); File.Delete(okLog);
+
         // Issue keel-build-suffix: lettered builds are matched whole.
         Check(ReportFacts.Build.Match("Sea Power 0.9.1-261112b – 3D globe map").Value == "0.9.1-261112b", "a lettered build keeps its letter");
         Check(ReportFacts.Build.Match("Sea Power 0.9.3-261116 – 3D globe map").Value == "0.9.3-261116", "a plain build is matched as before");
