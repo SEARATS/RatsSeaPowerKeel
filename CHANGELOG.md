@@ -4,6 +4,8 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Out of memory blames no mod**: a crash with Unity's breakpoint (0x80000003) after the game logged a failed memory allocation holds no mod and says the game ran out of memory
+  - why: the mod on top of the stack only asked for memory at that moment; Keel held Topographic Map that way (crash group 43)
 - **Mod list read as the game reads it**: Keel now stops at `NumberOfModFiles` in `usersettings.ini`, like the game
   - why: leftover `ModNDirectory` lines past that count made Keel list and start mods the game itself had not loaded
 - **Unit tests**: `tests/SeaPowerKeel.Tests` (xUnit) for start order, versions, mod list, crash text and report states, run on every pull request without game files

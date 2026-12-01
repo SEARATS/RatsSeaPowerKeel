@@ -22,6 +22,29 @@ public class CrashTextTests
         "0x02 (Mono JIT code) UnityEngine.Object:FindObjectOfType (System.Type)\n" +
         "0x03 (Mono JIT code) QuickStart.MenuRelabel:Update ()";
 
+    // Hub group 43: Unity's breakpoint after a failed allocation is not the fault of the mod that asked for memory.
+    private const string BreakInMod = "Crash: exception (0x80000003) in UnityPlayer.dll\n0x01 (Mono JIT code) SeaPowerTopo.OverlayRenderer:UploadMips ()";
+
+    [Theory]
+    [InlineData("Could not allocate memory: System out of memory!", true)]
+    [InlineData("all fine", false)]
+    public void A_breakpoint_is_out_of_memory_only_with_a_failed_allocation_in_the_log(string logLine, bool expected)
+    {
+        using var temp = new TempFolder();
+        string log = temp.Write("Player.log", "loading\n" + logLine + "\n");
+
+        Assert.Equal(expected, CrashText.OutOfMemory(BreakInMod, log));
+    }
+
+    [Fact]
+    public void An_access_violation_is_never_out_of_memory()
+    {
+        using var temp = new TempFolder();
+        string log = temp.Write("Player.log", "Could not allocate memory\n");
+
+        Assert.False(CrashText.OutOfMemory(SearchOnTop, log));
+    }
+
     [Fact]
     public void A_forced_crash_blames_the_mod_frame_after_ForceCrash()
     {
