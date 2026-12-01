@@ -43,7 +43,7 @@ internal static class Report
             if (p.Sha256.Length > 0)
                 sb.AppendLine("    SHA-256 " + p.Sha256);
             if (p.PreparedDll != null)
-                sb.AppendLine($"    prepared by {p.PreparedBy}{(p.PreparedAudit != null ? ": " + p.PreparedAudit : "")}; image SHA-256 {p.PreparedSha256}, from {p.PreparedDll}");
+                sb.AppendLine($"    changed by {p.PreparedBy}{(p.PreparedAudit != null ? ": " + p.PreparedAudit : "")}; image SHA-256 {p.PreparedSha256}, from {p.PreparedDll}");
             foreach (string first in p.LoadFirst)
                 sb.AppendLine($"    loaded first: {System.IO.Path.GetFileName(first)} SHA-256 {(p.LoadFirstSha256.TryGetValue(first, out string firstSha) ? firstSha : "?")}");
             foreach (string w in p.Warnings)

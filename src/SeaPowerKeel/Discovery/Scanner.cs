@@ -4,7 +4,7 @@ using System.Linq;
 using System;
 using Mono.Cecil;
 using SeaPowerKeel.Checks;
-using SeaPowerKeel.Preparers;
+using SeaPowerKeel.CompatPacks;
 using SeaPowerKeel.Reporting;
 using SeaPowerKeel.Startup;
 
@@ -36,7 +36,7 @@ internal static class Scanner
     public static List<PluginEntry> Scan(IList<ModFolder> folders, GameBuild build, Action<string> warn, List<SkippedDll> skipped, params string[] searchDirs) =>
         Scan(folders, build, warn, skipped, null, searchDirs);
 
-    /// <param name="findings">Receives the preparers the DLLs declare and the libraries (DLLs without a plugin), in scan order (may be null).</param>
+    /// <param name="findings">Receives the compat packs the DLLs declare and the libraries (DLLs without a plugin), in scan order (may be null).</param>
     public static List<PluginEntry> Scan(IList<ModFolder> folders, GameBuild build, Action<string> warn, List<SkippedDll> skipped, ScanFindings findings, params string[] searchDirs)
     {
         var all = new List<PluginEntry>();
@@ -101,18 +101,18 @@ internal static class Scanner
         return all;
     }
 
-    // Read as data like the opt-ins of ScanDll: the author's opt-out of prepared copies, a preparer the DLL declares (nothing of it
-    // runs before the player has trusted it, see Preparing), or the DLL as a library when it has no plugin.
+    // Read as data like the opt-ins of ScanDll: the author's opt-out of copies, a compat pack the DLL declares (nothing of it
+    // runs before the player has trusted it, see CompatPackPass), or the DLL as a library when it has no plugin.
     private static void Record(AssemblyDefinition assembly, string dll, ModFolder folder, Action<string> warn, List<PluginEntry> result, ScanFindings findings, int order)
     {
-        bool noPreparing = PreparerDecl.OptsOut(assembly);
-        result.ForEach(e => e.NoPreparing = noPreparing);
+        bool noCompatPack = CompatPackDecl.OptsOut(assembly);
+        result.ForEach(e => e.NoCompatPack = noCompatPack);
         if (findings == null)
             return;
-        if (PreparerDecl.Read(assembly, dll, folder, warn) is { } preparer)
-            findings.Preparers.Add(preparer);
+        if (CompatPackDecl.Read(assembly, dll, folder, warn) is { } compatPack)
+            findings.CompatPacks.Add(compatPack);
         else if (result.Count == 0)
-            findings.Libraries.Add(new LibraryDll { Path = dll, Folder = folder, AssemblyName = assembly.Name.Name, Order = order, NoPreparing = noPreparing });
+            findings.Libraries.Add(new LibraryDll { Path = dll, Folder = folder, AssemblyName = assembly.Name.Name, Order = order, NoCompatPack = noCompatPack });
     }
 
     internal static List<PluginEntry> ScanDll(string dll, ModFolder folder, Action<string> warn, IAssemblyResolver resolver, ScanFindings findings = null, int order = 0)
@@ -330,13 +330,13 @@ internal sealed class EarlyScan
             p.Folder = Rebind(p.Folder, enabled);
         foreach (SkippedDll d in skipped)
             d.Folder = Rebind(d.Folder, enabled);
-        foreach (PreparerDecl d in found.Preparers)
+        foreach (CompatPackDecl d in found.CompatPacks)
             d.Folder = Rebind(d.Folder, enabled);
         foreach (LibraryDll d in found.Libraries)
             d.Folder = Rebind(d.Folder, enabled);
         warnings.ForEach(warn);
         skippedOut.AddRange(skipped);
-        foundOut?.Preparers.AddRange(found.Preparers);
+        foundOut?.CompatPacks.AddRange(found.CompatPacks);
         foundOut?.Libraries.AddRange(found.Libraries);
         return Plugins;
     }

@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading;
 using System;
 using SeaPowerKeel.Checks;
-using SeaPowerKeel.Preparers;
+using SeaPowerKeel.CompatPacks;
 using SeaPowerKeel.Reporting;
 using SeaPowerKeel.Running;
 
@@ -234,11 +234,11 @@ internal sealed class CrashGuard
             PluginEntry culprit = Explain(plugins, caughtStack, note);
             if (culprit != null && hold && !keptOn.Contains(culprit.Guid))
                 held[culprit.Guid] = (Stamp(culprit.Dll) + PreparedStamp(culprit.Guid), $"The last game ended unexpectedly {culpritHow}.");
-            // A preparer has no plugin of its own: its line is keyed by its id and bound to its file's SHA-256 (see HeldPreparer).
+            // A compat pack has no plugin of its own: its line is keyed by its id and bound to its file's SHA-256 (see HeldCompatPack).
             // The player's keep-on answer in the watcher's window covers it as it covers a mod.
-            string preparerKey = CrashText.PreparerKeyPrefix + Previous.Preparer;
-            if (preparerBlamed && hold && !keptOn.Contains(preparerKey))
-                held[preparerKey] = (Previous.PreparerSha256, "The last game ended unexpectedly while it was preparing DLLs.");
+            string compatPackKey = CrashText.CompatPackKeyPrefix + Previous.CompatPack;
+            if (compatPackBlamed && hold && !keptOn.Contains(compatPackKey))
+                held[compatPackKey] = (Previous.CompatPackSha256, "The last game ended unexpectedly while it was changing DLLs.");
         }
         else
         {
@@ -262,7 +262,7 @@ internal sealed class CrashGuard
     public string QuietNote;
 
     private string culpritHow;      // how Explain pinned the crash on its culprit
-    private bool preparerBlamed;    // Explain pinned the crash on the preparer of the journal's "prepare" mark
+    private bool compatPackBlamed;    // Explain pinned the crash on the compat pack of the journal's "prepare" mark
 
     // The crash in words (note, Short, Keel-crash.txt) and the mod it is pinned on: the one Keel was loading or starting, else the
     // one whose code is on the stack; null when Keel cannot tell.
@@ -270,7 +270,7 @@ internal sealed class CrashGuard
     {
         string block = !string.IsNullOrWhiteSpace(caughtStack) ? caughtStack : CrashText.CrashBlock(CrashText.ReadAll(playerPrev));
         string where = Previous.Scene != null ? $" (last scene: {Previous.Scene})" : "";
-        if (BlamePreparer(plugins, block, where, note))
+        if (BlameCompatPack(plugins, block, where, note))
             return null;
         PluginEntry culprit = Previous.Guid != null ? plugins.FirstOrDefault(p => p.Guid == Previous.Guid) : null;
         culpritHow = culprit == null ? null : Previous.Step == "load" ? "while Keel was loading it" : "while Keel was starting it";
@@ -294,21 +294,21 @@ internal sealed class CrashGuard
         return null;
     }
 
-    // Inside a preparer's call: the preparer is the cause only when nothing else ran, or its code is on top of the stack (the game and
+    // Inside a compat pack's call: the compat pack is the cause only when nothing else ran, or its code is on top of the stack (the game and
     // its running mods draw frames during a worker call). Otherwise the usual blame applies.
-    private bool BlamePreparer(IReadOnlyCollection<PluginEntry> plugins, string block, string where, Action<string> note)
+    private bool BlameCompatPack(IReadOnlyCollection<PluginEntry> plugins, string block, string where, Action<string> note)
     {
-        preparerBlamed = CrashText.OnPreparer(Previous, block, Blamable(plugins).Select(RootOf).ToList());
-        if (!preparerBlamed)
+        compatPackBlamed = CrashText.OnCompatPack(Previous, block, Blamable(plugins).Select(RootOf).ToList());
+        if (!compatPackBlamed)
             return false;
         WriteCrashFile(block, null);
-        Short = $"Last game crashed: preparer {Previous.Preparer}";
-        string stops = Previous.PreparerFailClosed ? " The mods stay held while the pack is held (the pack requires it)." : "";
-        note($"The last game did not end normally{where}, while the preparer {Previous.Preparer} was preparing DLLs, so it is held until its file changes.{stops} Details: {KeelNames.CrashFile}.");
+        Short = $"Last game crashed: compat pack {Previous.CompatPack}";
+        string stops = Previous.CompatPackFailClosed ? " The mods stay held while the pack is held (the pack requires it)." : "";
+        note($"The last game did not end normally{where}, while the compat pack {Previous.CompatPack} was changing DLLs, so it is held until its file changes.{stops} Details: {KeelNames.CrashFile}.");
         return true;
     }
 
-    // No mod to pin it on: what the log and the journal still say (a pack being loaded, a preparer at work, recent activity).
+    // No mod to pin it on: what the log and the journal still say (a pack being loaded, a compat pack at work, recent activity).
     private void UnknownCrash(string block, string where, Action<string> note)
     {
         Short = "Last game crashed: cause unknown";
@@ -320,7 +320,7 @@ internal sealed class CrashGuard
         }
         string detail = CrashText.CrashLine(block);
         string during = Previous.Step == "prepare"
-            ? $" It happened while the preparer {Previous.Preparer} was working, but its code is not on the crash's stack, so Keel does not hold it."
+            ? $" It happened while the compat pack {Previous.CompatPack} was working, but its code is not on the crash's stack, so Keel does not hold it."
             : "";
         note($"The last game did not end normally{where}, and Keel cannot tell for certain which mod did it{(detail != null ? $" ({detail})" : "")}.{during}{loading}{CrashText.ActivityHint(Previous)} Details: {KeelNames.CrashFile}.");
     }
@@ -348,11 +348,11 @@ internal sealed class CrashGuard
         return held;
     }
 
-    // The SHA-256 of the image a preparer made for the mod in the last session, as the hold stamp carries it ("|" + hash), or "".
+    // The SHA-256 of the image a compat pack made for the mod in the last session, as the hold stamp carries it ("|" + hash), or "".
     private string PreparedStamp(string guid) => Previous.Prepared.TryGetValue(guid, out var image) ? "|" + image.sha256 : "";
 
-    // Keeps the held mods out (when hold is on) and returns the lines of the hold list that stay. A mod held as a prepared image
-    // is decided once the preparers have run (HoldPrepared): only then is its image known.
+    // Keeps the held mods out (when hold is on) and returns the lines of the hold list that stay. A mod held as a copy
+    // is decided once the compat packs have run (HoldPrepared): only then is its image known.
     private List<string> HoldOut(IReadOnlyCollection<PluginEntry> plugins, Dictionary<string, (string stamp, string reason)> held, bool hold)
     {
         var keep = new List<string>();
@@ -376,8 +376,8 @@ internal sealed class CrashGuard
     }
 
     /// <summary>
-    /// After the preparers: a mod held because its prepared image took the game down stays out while that same image is prepared
-    /// again; a new image (a new preparer release) releases it. Loaded as published this time, the line stays and the mod runs.
+    /// After the compat packs: a mod held because its copy took the game down stays out while that same image is prepared
+    /// again; a new image (a new compat pack release) releases it. Loaded as published this time, the line stays and the mod runs.
     /// </summary>
     public void HoldPrepared(IReadOnlyCollection<PluginEntry> plugins, bool hold)
     {
@@ -401,17 +401,17 @@ internal sealed class CrashGuard
     }
 
     /// <summary>
-    /// Why a preparer is held after a crash in its call, or null. The hold is released (its line removed) when the preparer's file
+    /// Why a compat pack is held after a crash in its call, or null. The hold is released (its line removed) when the compat pack's file
     /// is another one now; with <paramref name="hold"/> off it is only kept.
     /// </summary>
-    public string HeldPreparer(string id, string sha256, bool hold)
+    public string HeldCompatPack(string id, string sha256, bool hold)
     {
         Dictionary<string, (string stamp, string reason)> held = ReadHeld();
-        if (!held.TryGetValue(PreparerPass.HeldKeyPrefix + id, out var h))
+        if (!held.TryGetValue(CompatPackPass.HeldKeyPrefix + id, out var h))
             return null;
         if (!string.Equals(h.stamp, sha256, StringComparison.OrdinalIgnoreCase))
         {
-            held.Remove(PreparerPass.HeldKeyPrefix + id);
+            held.Remove(CompatPackPass.HeldKeyPrefix + id);
             SaveHeld(Lines(held));
             return null;
         }

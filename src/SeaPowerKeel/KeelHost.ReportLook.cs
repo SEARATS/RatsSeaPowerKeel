@@ -210,7 +210,7 @@ internal sealed partial class KeelHost
         if (!string.IsNullOrEmpty(p.Reason))
             GUILayout.Label(p.Reason, bodyStyle);
         if (p.PreparedBy != null)
-            GUILayout.Label($"Prepared by {p.PreparedBy}{(p.PreparedAudit != null ? ": " + p.PreparedAudit : "")}; image SHA-256 {FileHash.Short(p.PreparedSha256)}", bodyStyle);
+            GUILayout.Label($"Changed by {p.PreparedBy}{(p.PreparedAudit != null ? ": " + p.PreparedAudit : "")}; image SHA-256 {FileHash.Short(p.PreparedSha256)}", bodyStyle);
         foreach (string w in p.Warnings)
             GUILayout.Label(w, warnStyle);
         if (p.LoadOrderWarning != null)
@@ -322,8 +322,8 @@ internal sealed partial class KeelHost
     private void DrawReportList()
     {
         // First, above What's new: the player's decision is needed here (seen in the VM 2026-11-30: at the bottom nobody finds it).
-        if (waitingPreparers.Count > 0)
-            DrawWaitingPreparers();
+        if (waitingCompatPacks.Count > 0)
+            DrawWaitingCompatPacks();
         if (news is { Count: > 0 })
         {
             GUILayout.Label($"WHAT'S NEW SINCE THE LAST START  ({news.Count})", groupStyle);
@@ -354,8 +354,8 @@ internal sealed partial class KeelHost
     // Background facts drawn at the bottom of the list, not above it (his pick "A", 2026-12-01).
     private static bool Footnote(string note) => note.StartsWith("Keel starts the Anchor Chain mods itself", StringComparison.Ordinal);
 
-    // A preparer's note whose facts its card at the top of the list shows (it stays in Keel-report.txt).
-    private bool OnCard(string note) => waitingPreparers.Any(w => note.StartsWith($"Preparer {w.decl.Label} (", StringComparison.Ordinal));
+    // A compat pack's note whose facts its card at the top of the list shows (it stays in Keel-report.txt).
+    private bool OnCard(string note) => waitingCompatPacks.Any(w => note.StartsWith($"Compat pack {w.decl.Label} (", StringComparison.Ordinal));
 
     // The row of buttons; on a narrow window the second half goes on a line of its own.
     private const float ButtonRowWidth = 710, ButtonRowWidthWithEg = 890;
