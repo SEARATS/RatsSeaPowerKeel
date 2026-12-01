@@ -661,7 +661,7 @@ internal sealed class PreparerPass
     private void StopPass(Preparer p)
     {
         Stopped = true;
-        StopReason = p.NotRunning;
+        StopReason = Why(p.NotRunning);
         string reason = HeldReason(p.Label, p.NotRunning);
         foreach (PluginEntry e in Plugins.Where(e => e.State == PluginState.Pending))
             e.Stop(PluginState.NotStarted, reason);
@@ -675,15 +675,19 @@ internal sealed class PreparerPass
     /// </summary>
     internal static string HeldReason(string pack, string notRunning)
     {
-        string why = notRunning.StartsWith("held after a crash", StringComparison.Ordinal) ? "held after a crash"
-            : notRunning.StartsWith("its ", StringComparison.Ordinal) ? notRunning.Substring(4)
-            : notRunning.StartsWith("it is ", StringComparison.Ordinal) ? notRunning.Substring(6)
-            : notRunning;
+        string why = Why(notRunning);
         bool trust = why.Contains("trusted");
         return $"Held until {pack} runs: {why}. " + (trust
             ? "Trust it at the top of this report, or switch the pack off in the Mods menu."
             : "Switch the pack off in the Mods menu to start this mod without it.");
     }
+
+    /// <summary>Why a preparer did not run, as a short fact: "not trusted yet", "held after a crash", "file changed since it was trusted".</summary>
+    internal static string Why(string notRunning) =>
+        notRunning.StartsWith("held after a crash", StringComparison.Ordinal) ? "held after a crash"
+        : notRunning.StartsWith("its ", StringComparison.Ordinal) ? notRunning.Substring(4)
+        : notRunning.StartsWith("it is ", StringComparison.Ordinal) ? notRunning.Substring(6)
+        : notRunning;
 
     private void Summaries()
     {
@@ -692,16 +696,18 @@ internal sealed class PreparerPass
             string who = $"Preparer {p.Label} ({p.Decl.Id}, SHA-256 {p.Decl.Sha256})";
             if (p.NotRunning != null)
             {
-                string note = $"{who} did not run: {p.NotRunning}.";
-                if (!p.Trusted && !Disabled.Contains(p.Decl.Id) && preparers.Count(o => o.Decl.Id == p.Decl.Id) == 1)
-                {
-                    note += " To let Keel run this file, press Trust next to it in the report (PREPARERS WAITING FOR YOUR OK).";
-                    Untrusted.Add(p.Decl);
-                }
+                string note = $"{who} did not run: {Why(p.NotRunning)}.";
                 if (p.Decl.FailClosed && Stopped)
-                    note += $" It is FailClosed, so Keel started no plugin from the mod folders in this pass. To play without it, switch {p.Label} off in the Mods menu.";
+                    note += " The mods stay held until it runs (the pack requires it).";
                 else if (p.Trusted)
                     note += " The DLLs it claims got their fallback.";
+                if (!p.Trusted && !Disabled.Contains(p.Decl.Id) && preparers.Count(o => o.Decl.Id == p.Decl.Id) == 1)
+                {
+                    note += " Trust it below, or switch the pack off in the Mods menu.";
+                    Untrusted.Add(p.Decl);
+                }
+                else if (p.Decl.FailClosed && Stopped)
+                    note += " Switch the pack off in the Mods menu to start the mods without it.";
                 Notes.Add(note);
                 continue;
             }

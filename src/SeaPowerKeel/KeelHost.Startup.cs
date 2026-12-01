@@ -494,9 +494,13 @@ internal sealed partial class KeelHost
         foreach ((PreparerDecl decl, bool trusted) in waitingPreparers.ToList())
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label($"<color=#{KeelPalette.Light:X6}>{decl.Label}</color>  ({decl.Id}, SHA-256 {FileHash.Short(decl.Sha256)}, " +
-                            $"{decl.Claims.Count} claimed DLL(s){(decl.FailClosed ? ", mods wait for it" : "")})" +
-                            (trusted ? ": trusted, runs from the next start or Mods menu reload" : ""), noteStyle);
+            // The whole checksum, never a cut one (his word 2026-12-01): Trust is for exactly this file.
+            GUILayout.BeginVertical();
+            GUILayout.Label($"<color=#{KeelPalette.Light:X6}>{decl.Label}</color>  ·  changes up to {decl.Claims.Count} mod DLL(s)" +
+                            (decl.FailClosed ? "  ·  mods wait for it" : "") +
+                            (trusted ? "  ·  trusted, runs from the next start or Mods menu reload" : ""), noteStyle);
+            GUILayout.Label($"SHA-256 {decl.Sha256}", sourceStyle);
+            GUILayout.EndVertical();
             if (!trusted)
                 RowButton("Trust", 90, () => TrustPreparer(decl));
             GUILayout.EndHorizontal();
