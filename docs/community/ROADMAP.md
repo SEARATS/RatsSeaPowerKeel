@@ -3,6 +3,8 @@
 This file is the plan and lives here on GitHub. It is discussed in Discord: one thread per wave in `#proposals`, and the
 `#roadmap` post links here.
 
+![Keel roadmap: Wave 0 to Wave 3](pictures/roadmap.jpg)
+
 ## Wave 0: ship what is already done
 
 - [x] Keel's loading window counts mods with errors again (0.7.0)
@@ -50,6 +52,9 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
 - [ ] Preparer slot for packs, next to the adapters: a pack (first: Modern Naval Operations) keeps mods that do not use the Keel API
   running on a new build with modified copies of their DLLs; only with the player's Trust, every copy checked by Keel, a caution
   box while modified copies run, authors can opt out (`Keel.NoPreparing`). In review: PR #35 by SEST-DEV; how it fits: [diagrams](diagrams.md)
+
+  ![Keel as the interface: adapters at every call, the preparer slot before loading](pictures/keel-interface.png)
+
 - [ ] One shared settings page for all mods in the game's Options ; agm-114's settings and UI prototypes from his own mod are the starting point
 - [ ] Shared UI bar and hotkey manager 
   - one small toolbar with an icon per mod (set by the mod) that opens that mod's window
