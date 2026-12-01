@@ -81,6 +81,8 @@ internal sealed partial class KeelHost
         groupStyle.normal.background = headerBack;
         rowStyle = new GUIStyle { padding = new RectOffset(8, 8, 6, 6), margin = new RectOffset(0, 0, 0, 2) };
         rowStyle.normal.background = Solid(KeelPalette.Row);
+        cardStyle = new GUIStyle { padding = new RectOffset(12, 10, 10, 10), margin = new RectOffset(0, 0, 0, 0) };
+        cardStyle.normal.background = Solid(KeelPalette.Card);
         nameStyle = Text(14, KeelPalette.Text, below: 1);
         sourceStyle = Text(11, KeelPalette.Muted);
         sourceStyle.richText = false;
@@ -117,7 +119,7 @@ internal sealed partial class KeelHost
     }));
 
     private readonly Dictionary<string, bool> expandedPacks = new(StringComparer.OrdinalIgnoreCase);
-    private GUIStyle compactRowStyle, fileStyle;
+    private GUIStyle compactRowStyle, fileStyle, cardStyle;
     private const int RowInset = 8;
     private float VersionWidth => Mathf.Min(64, window.width * 0.09f);
     private float StatusWidth => Mathf.Min(100, window.width * 0.13f);
@@ -272,7 +274,7 @@ internal sealed partial class KeelHost
         DrawCaption(close);
         GUILayout.Label(done ? Coloured(Report.SummaryParts(Keel.Plugins)) : "Still starting mods …", statsStyle);
         GUILayout.Box(GUIContent.none, lineStyle, GUILayout.Height(1), GUILayout.ExpandWidth(true));
-        foreach (string n in notes)
+        foreach (string n in notes.Where(n => !Footnote(n) && !OnCard(n)))
             GUILayout.Label(n, crashNotice != null && crashNotice.Contains(n) ? alertStyle : noteStyle);
         if (setupLine != null)
             GUILayout.Label(setupLine + (egNext is bool next && next != euromod.Eg
@@ -344,8 +346,16 @@ internal sealed partial class KeelHost
                 GUILayout.Label($"<color=#{KeelPalette.Light:X6}>{Path.GetFileName(d.Path)}</color>  ({d.Folder?.Label}): {d.Reason}", noteStyle);
         }
         GUILayout.Space(8);
+        foreach (string n in notes.Where(Footnote))
+            GUILayout.Label(n, sourceStyle);
         GUILayout.Label($"The same report is in {reportPath}", sourceStyle);
     }
+
+    // Background facts drawn at the bottom of the list, not above it (his pick "A", 2026-12-01).
+    private static bool Footnote(string note) => note.StartsWith("Keel starts the Anchor Chain mods itself", StringComparison.Ordinal);
+
+    // A preparer's note whose facts its card at the top of the list shows (it stays in Keel-report.txt).
+    private bool OnCard(string note) => waitingPreparers.Any(w => note.StartsWith($"Preparer {w.decl.Label} (", StringComparison.Ordinal));
 
     // The row of buttons; on a narrow window the second half goes on a line of its own.
     private const float ButtonRowWidth = 710, ButtonRowWidthWithEg = 890;

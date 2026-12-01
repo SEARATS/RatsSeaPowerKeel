@@ -413,6 +413,21 @@ internal sealed partial class KeelHost
     {
         Dictionary<string, string> trusted = TrustedPreparers();
         var disabled = new HashSet<string>(Ids(disabledPreparers.Value), StringComparer.OrdinalIgnoreCase);
+        // Play without, chosen in the last game's report: this start only, without asking again.
+        if (File.Exists(PlayWithoutFile))
+        {
+            try
+            {
+                without.UnionWith(File.ReadAllLines(PlayWithoutFile).Select(x => x.Trim()).Where(x => x.Length > 0));
+                File.Delete(PlayWithoutFile);
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning($"Could not read {PlayWithoutFile}: {ex.Message}");
+            }
+            log.LogInfo($"Preparer question: Play without, chosen in the report ({string.Join(", ", without)}).");
+        }
+        declared = declared.Where(d => !without.Contains(d.Id)).ToList();
         List<PreparerDecl> asking = declared.Where(d => !disabled.Contains(d.Id)
             && !(trusted.TryGetValue(d.Id, out string sha) && sha.Equals(d.Sha256, StringComparison.OrdinalIgnoreCase))).ToList();
         if (asking.Count == 0 || blockingNow)
@@ -489,23 +504,54 @@ internal sealed partial class KeelHost
 
     private void DrawWaitingPreparers()
     {
-        GUILayout.Label($"PREPARERS WAITING FOR YOUR OK  ({waitingPreparers.Count})", groupStyle);
-        GUILayout.Label("A preparer may keep other mods' DLLs out and load its own adapted copies of DLLs it names. Trust only packs you know.", noteStyle);
+        // One card per pack, every fact said once (his pick "A", 2026-12-01): the report's note about it is not drawn again above.
         foreach ((PreparerDecl decl, bool trusted) in waitingPreparers.ToList())
         {
-            GUILayout.BeginHorizontal();
-            // The whole checksum, never a cut one (his word 2026-12-01): Trust is for exactly this file.
+            GUILayout.BeginHorizontal(cardStyle);
             GUILayout.BeginVertical();
-            GUILayout.Label($"<color=#{KeelPalette.Light:X6}>{decl.Label}</color>  ·  changes up to {decl.Claims.Count} mod DLL(s)" +
-                            (decl.FailClosed ? "  ·  mods wait for it" : "") +
-                            (trusted ? "  ·  trusted, runs from the next start or Mods menu reload" : ""), noteStyle);
+            GUILayout.Label($"<color=#{KeelPalette.Amber:X6}>{(trusted ? "Trusted:" : "Waiting for your OK:")}</color>  {decl.Label}  " +
+                            $"<color=#{KeelPalette.Muted:X6}>(preparer)</color>", nameStyle);
+            int held = HeldBy(decl);
+            GUILayout.Label($"changes up to {decl.Claims.Count} mod DLL(s)" + (held > 0 ? $"  ·  {held} mod(s) held until it runs" : "") +
+                            (trusted ? "  ·  runs from the next start or Mods menu reload" : ""), noteStyle);
+            // The whole checksum, never a cut one (his word 2026-12-01): Trust is for exactly this file.
             GUILayout.Label($"SHA-256 {decl.Sha256}", sourceStyle);
             GUILayout.EndVertical();
             if (!trusted)
-                RowButton("Trust", 90, () => TrustPreparer(decl));
+            {
+                GUILayout.BeginVertical(GUILayout.Width(128));
+                RowButton("Trust", 120, () => TrustPreparer(decl));
+                GUILayout.Space(6);
+                RowButton("Play without", 120, () => PlayWithout(decl));
+                GUILayout.EndVertical();
+            }
             GUILayout.EndHorizontal();
+            GUILayout.Space(8);
         }
-        GUILayout.Space(8);
+    }
+
+    // Mod folders held this start because the pack did not run (their reason names it, Preparing.HeldReason).
+    private int HeldBy(PreparerDecl decl) => Keel.Plugins
+        .Where(p => p.State == PluginState.NotStarted && (p.Reason ?? "").StartsWith($"Held until {decl.Label} runs", StringComparison.Ordinal))
+        .Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+
+    private static string PlayWithoutFile => Path.Combine(Paths.BepInExRootPath, "Keel-play-without.txt");
+
+    // Play without from the report: this start's mods are held already, so the game starts again once without the pack (the file is
+    // read and deleted at the next start, AskAboutPreparers).
+    private void PlayWithout(PreparerDecl decl)
+    {
+        try
+        {
+            File.AppendAllText(PlayWithoutFile, decl.Id + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning($"Play without {decl.Label}: {ex.Message}");
+            return;
+        }
+        log.LogInfo($"Play without {decl.Label} ({decl.Id}): the game starts again once without it.");
+        RestartGame();
     }
 
     // The check made during the splash, when it can stand for this DLL: never for a prepared one, which is checked as its image

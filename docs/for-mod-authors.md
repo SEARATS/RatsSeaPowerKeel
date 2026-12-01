@@ -118,7 +118,8 @@ file is never changed.
   - during a blocking start the game cannot draw the box: the pass holds as usual, and the box after the pass says so
   - after the pass a second box says what preparers changed and held (*Caution: modified mods running*); it shows again only when
     that changes (`BepInEx\Keel-preparers-seen.txt`), and every time a FailClosed pack stopped the mods
-  - the report (Ctrl+Shift+K) also lists a waiting preparer under *Preparers waiting for your OK* with a **Trust** button. Trust writes `PreparerId=SHA-256` into
+  - the report (Ctrl+Shift+K) shows a waiting preparer as a card at the top: what it changes, the mods it holds, its SHA-256,
+    **Trust** and **Play without** (the game starts again once without the pack) Trust writes `PreparerId=SHA-256` into
   `[Loading] TrustedPreparers` in `BepInEx\config\dev.sewerlabs.seapowerkeel.cfg`; it runs from the next start or Mods menu reload.
   Every update of the preparer changes its SHA-256 and needs a new Trust. A pack's installer does not write this entry: the yes is
   the player's. `[Loading] DisabledPreparers` takes ids.
