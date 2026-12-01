@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using SeaPowerKeel.Crash;
+using SeaPowerKeel.Startup;
 
 namespace SeaPowerKeel;
 
@@ -285,7 +287,7 @@ internal static class Watcher
             guid = CrashText.PreparerKeyPrefix + journal.Preparer;
             name = "the preparer " + journal.Preparer;
             string stops = journal.PreparerFailClosed
-                ? " It says the mods must not start without it, so while it is held Keel starts no mod from the mod folders. To start them anyway, untick the box below, or switch its mod folder off in the Mods menu."
+                ? " The mods stay held while the pack is held (the pack requires it). To start them anyway: untick the box below, or switch the pack off in the Mods menu."
                 : " While it is held, the DLLs it claims get their fallback.";
             return $"The game stopped while the preparer {journal.Preparer} was preparing the mods' DLLs, so it is the cause. Keel holds it at the next start, until its file changes.{stops}";
         }

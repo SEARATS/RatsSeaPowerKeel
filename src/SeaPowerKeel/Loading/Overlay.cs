@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
+using SeaPowerKeel.Reporting;
+using SeaPowerKeel.UI;
 
 namespace SeaPowerKeel.Loading;
 
@@ -66,7 +68,8 @@ internal sealed class Overlay
         {
             try { Run(); }
             catch (Exception ex) { warn?.Invoke("Loading window stopped: " + ex.Message); }
-        }) { IsBackground = true, Name = "Keel loading window" };
+        })
+        { IsBackground = true, Name = "Keel loading window" };
         thread.Start();
     }
 

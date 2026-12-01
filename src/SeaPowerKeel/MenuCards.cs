@@ -5,6 +5,8 @@ using System.Reflection;
 using HarmonyLib;
 using SeaPowerKeel.Loading;
 using UnityEngine;
+using SeaPowerKeel.Discovery;
+using SeaPowerKeel.UI;
 
 namespace SeaPowerKeel;
 

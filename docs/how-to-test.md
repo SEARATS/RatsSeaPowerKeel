@@ -17,6 +17,8 @@ Follow that file; this one adds Keel's own part. Build commands and the layout: 
 
 ```
 dotnet build src/SeaPowerKeel/SeaPowerKeel.csproj -c Release
+dotnet test tests/SeaPowerKeel.Tests -c Release            # tools/run-tests.ps1: the same without game files
+powershell -File tools/style-check.ps1                       # -Fix applies the changes
 dotnet run -c Release --project tools/offline-check -- --selftest "<Managed>" "<Sea Power>\BepInEx\core"
 dotnet run -c Release --project tools/offline-check -- --inicheck "<Managed>"
 dotnet run -c Release --project tools/offline-check -- "<Managed>" "<Sea Power>\BepInEx\core" "<folder with mod copies>"
@@ -25,7 +27,9 @@ dotnet run -c Release --project tools/offline-check -- "<Managed>" "<Sea Power>\
 | Check | Catches |
 |---|---|
 | Build | compile errors against the game's current `Managed` DLLs |
-| `--selftest` | Keel's own logic on stand-in mods (scanner, entry point, start order, `[ACConfig]`, Anchor Chain hand-over), about 200 checks |
+| Unit tests | pure logic: start order, versions, mod list, crash text, report states; run on every PR (`.github/workflows/tests.yml`) |
+| Style check | whitespace, line breaks and unused usings against `.editorconfig`; run on every PR |
+| `--selftest` | Keel's own logic on stand-in mods (scanner, entry point, start order, `[ACConfig]`, Anchor Chain hand-over) and the parts that need the game's DLLs, about 340 checks |
 | `--inicheck` | whether the game's `IniHandler` still has what `[ACConfig]` needs |
 | A mod folder | how Keel treats real mods (missing members, start order); copy Workshop items into a temp folder first |
 
