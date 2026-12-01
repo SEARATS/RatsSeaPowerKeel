@@ -159,7 +159,7 @@ internal static class PreparerChecks
         Reset();
         Fixture waiting = Make((a, c) => new[] { Original(a) }, failClosed: false);
         run = Pass(waiting, trust: new string('0', 64));
-        check(run.Untrusted.Select(d => d.Id).SequenceEqual(new[] { Id }) && run.Notes.Any(n => n.Contains("press Trust")) && waiting.A.State == PluginState.Pending
+        check(run.Untrusted.Select(d => d.Id).SequenceEqual(new[] { Id }) && run.Notes.Any(n => n.Contains("Trust it below")) && waiting.A.State == PluginState.Pending
               && !KeelTestPreparer.Asked.Any(), "a preparer whose file is not trusted runs nothing and is offered for Trust in the report");
 
         // Use on a DLL it did not claim.
@@ -317,7 +317,7 @@ internal static class PreparerChecks
         KeelTestPreparer.OnBegin = _ => throw new InvalidOperationException("no Cecil");
         run = Pass(begin);
         check(run.Stopped && begin.Plugins.All(p => p.State == PluginState.NotStarted && p.Reason.Contains("BeginPass threw InvalidOperationException"))
-              && run.Notes.Any(n => n.Contains("FailClosed") && n.Contains("switch Loader off")), "BeginPass throws: with FailClosed no mod-folder plugin starts, and the note says the way back");
+              && run.Notes.Any(n => n.Contains("The mods stay held until it runs") && n.Contains("Switch the pack off in the Mods menu")), "BeginPass throws: with FailClosed no mod-folder plugin starts, and the note says the way back");
         Reset();
         Fixture slow = Make((a, c) => new[] { Hold(a) });
         Answer(d => { System.Threading.Thread.Sleep(1500); return null; });
@@ -327,7 +327,7 @@ internal static class PreparerChecks
         Fixture untrusted = Make((a, c) => new[] { Hold(a) });
         run = Pass(untrusted, new string('0', 64));
         check(run.Stopped && untrusted.A.State == PluginState.NotStarted && KeelTestPreparer.Asked.Count == 0
-              && run.Notes.Any(n => n.Contains("changed since it was trusted") && n.Contains("press Trust")) && run.Untrusted.Count == 1,
+              && run.Notes.Any(n => n.Contains("changed since it was trusted") && n.Contains("Trust it below")) && run.Untrusted.Count == 1,
             "a preparer whose file is not the trusted one never runs; the note points to Trust in the report");
         Reset();
         Fixture loose = Make((a, c) => new[] { Hold(a) }, failClosed: false);
@@ -433,8 +433,8 @@ internal static class PreparerChecks
               && ask.Contains("Play without: mods start unchanged, this start only.") && !ask.Contains("Keel"),
             "not trusted: the title, what a preparer is, the numbers and each button; the top bar names Keel, the text does not");
         string changed = PreparerText.Question(new[] { new PreparerText.Ask { Label = "MNO", Sha256 = sha, TrustedSha256 = old, Claimed = 2 } });
-        check(changed.StartsWith("Preparer changed since you trusted it") && changed.Contains("Trusted:  SHA-256 " + FileHash.Short(old))
-              && changed.Contains("Now:  SHA-256 " + FileHash.Short(sha)) && !changed.Contains("Held until"),
+        check(changed.StartsWith("Preparer changed since you trusted it") && changed.Contains("Trusted:  SHA-256 " + old)
+              && changed.Contains("Now:  SHA-256 " + sha) && !changed.Contains("Held until"),
             "changed since trusted: both hashes; no held line when the pack is not FailClosed");
         var held = Enumerable.Range(1, 10).Select(i => ($"Mod {i}", "copy rejected")).ToList();
         string after = PreparerText.After("MNO", 37, held, null);

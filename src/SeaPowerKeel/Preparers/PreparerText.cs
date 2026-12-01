@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using SeaPowerKeel.Discovery;
 
 namespace SeaPowerKeel.Preparers;
 
@@ -29,8 +28,8 @@ internal static class PreparerText
         {
             lines.Add($"Preparer:  {a.Label}");
             if (a.TrustedSha256 != null)
-                lines.Add($"Trusted:  SHA-256 {FileHash.Short(a.TrustedSha256)}");
-            lines.Add($"{(a.TrustedSha256 != null ? "Now" : "File")}:  SHA-256 {FileHash.Short(a.Sha256)}");
+                lines.Add($"Trusted:  SHA-256 {a.TrustedSha256}");
+            lines.Add($"{(a.TrustedSha256 != null ? "Now" : "File")}:  SHA-256 {a.Sha256}");
             lines.Add($"Changes:  up to {a.Claimed} mod DLL(s)");
             if (a.FailClosed)
                 lines.Add($"Held until you decide:  {a.Held} mod(s) (required by the pack)");
