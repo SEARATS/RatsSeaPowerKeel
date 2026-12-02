@@ -73,6 +73,22 @@ internal sealed class PluginEntry
     /// to see that the file is the one that was published and scanned (roadmap 2026-11-26). Empty when the file cannot be read.</summary>
     public string Sha256 => sha256 ??= FileHash.Sha256(Dll);
 
+    /// <summary>The image a compat pack made for this DLL in Keel's cache (CompatPackPass), or null: <see cref="Dll"/> and
+    /// <see cref="Sha256"/> stay the original's, so the report, the crash hold and the turn-off still name the published file.</summary>
+    public string PreparedDll;
+    /// <summary>The author opted out of copies (<c>Keel.NoCompatPack</c>): no compat pack may replace this DLL.</summary>
+    public bool NoCompatPack;
+    public string PreparedBy;
+    public string PreparedSha256;
+    public string PreparedAudit;
+    /// <summary>Validated images Keel loads right before this DLL (a compat pack's LoadFirst).</summary>
+    public readonly List<string> LoadFirst = new();
+    /// <summary>The SHA-256 of each <see cref="LoadFirst"/> file when Keel validated it.</summary>
+    public readonly Dictionary<string, string> LoadFirstSha256 = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The file Keel loads: the copy when there is one, else the DLL itself.</summary>
+    public string LoadPath => PreparedDll ?? Dll;
+
     public void Stop(PluginState state, string reason)
     {
         State = state;

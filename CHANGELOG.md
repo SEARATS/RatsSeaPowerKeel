@@ -4,6 +4,13 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Compat packs** ([for mod authors](docs/for-mod-authors.md#compat-packs)): a mod can declare code that looks at every DLL before Keel loads it, keeps DLLs out with a reason, or hands Keel an adapted copy of a DLL it claimed by SHA-256
+  - why: a pack can keep other authors' mods working on a new game build without touching their files
+  - runs only when the player trusts that exact file: a game message box asks before the mods start (Trust, Play without, Later), also **Trust** in the report; stored in `Loading.TrustedCompatPacks`; an update of the compat pack asks again
+  - never a silent hold: a box after the start lists what compat packs changed and held (caution: modified mods may behave differently, bugs go to the pack first)
+  - Keel checks every copy itself (same plugins, no new references, made for this game build) and checks its SHA-256 again right before it loads it
+  - authors can refuse copies of their DLL (`Keel.NoCompatPack`); keeping a DLL out stays possible and shows in the report
+  - the report shows each compat pack and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
 - **Mod list read as the game reads it**: Keel now stops at `NumberOfModFiles` in `usersettings.ini`, like the game
   - why: leftover `ModNDirectory` lines past that count made Keel list and start mods the game itself had not loaded
 - **Unit tests**: `tests/SeaPowerKeel.Tests` (xUnit) for start order, versions, mod list, crash text and report states, run on every pull request without game files

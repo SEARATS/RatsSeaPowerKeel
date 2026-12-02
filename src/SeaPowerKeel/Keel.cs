@@ -1,19 +1,20 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using BepInEx;
+using System;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using UnityEngine;
+using BepInEx;
 using SeaPowerKeel.Checks;
 using SeaPowerKeel.Crash;
 using SeaPowerKeel.Discovery;
+using SeaPowerKeel.CompatPacks;
 using SeaPowerKeel.Reporting;
 using SeaPowerKeel.Running;
 using SeaPowerKeel.Startup;
 using SeaPowerKeel.UI;
+using UnityEngine;
 
 namespace SeaPowerKeel;
 
@@ -70,6 +71,19 @@ public static class Keel
     public static bool IsRunning(string guid) =>
         Plugins.Any(p => p.Guid == guid && p.State is PluginState.Running or PluginState.RunningWithErrors);
 
+    /// <summary>For other mods: the published file a compat pack's image was made from, when this assembly was loaded from one (CompatPackPass); else null.</summary>
+    public static string SourceOf(System.Reflection.Assembly a)
+    {
+        try
+        {
+            return a == null || a.IsDynamic ? null : CompatPackPass.SourceOf(a.Location);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Called by the stub (any version) with its own version and the path of this DLL.</summary>
     public static void Boot(string stubVersion, string path)
     {
@@ -125,6 +139,7 @@ internal sealed partial class KeelHost : MonoBehaviour
     private ConfigEntry<string> versionQuestion;
     private ConfigFile config;                  // for Keel's Options tab
     private ConfigEntry<string> disabled;
+    private ConfigEntry<string> trustedCompatPacks, disabledCompatPacks;
     private ConfigEntry<string> hotkey;
     private ConfigEntry<bool> notice;
     private ConfigEntry<bool> whatsNewOn, workshopNotes;
@@ -212,6 +227,13 @@ internal sealed partial class KeelHost : MonoBehaviour
             @"is updated (the list is BepInEx\Keel-held.txt). Off: Keel only names the mod.");
         disabled = config.Bind(Takeover.ConfigSection, "DisabledPlugins", "",
             "Plugin ids (comma separated) Keel does not start, even though their mod folder is on.");
+        trustedCompatPacks = config.Bind(Takeover.ConfigSection, "TrustedCompatPacks", "",
+            "Compat packs Keel runs before it checks and starts the mods, as CompatPackId=SHA-256 pairs (comma separated). A compat pack is a mod's " +
+            "code that may keep DLLs of other mods out or give Keel adapted copies of DLLs it claims (see the report). Keel runs one only while " +
+            "its file has the SHA-256 listed here, so each update of it needs a new entry. Empty: Keel runs none.");
+        disabledCompatPacks = config.Bind(Takeover.ConfigSection, "DisabledCompatPacks", "",
+            "Compat pack ids (comma separated) Keel does not run, even when they are trusted. A compat pack that says the mods must not start " +
+            "without it (FailClosed) then keeps every mod of its pass from starting: switch its folder off in the Mods menu instead.");
         hotkey = config.Bind("Report", "Hotkey", "Ctrl+Shift+K", "Shows and hides the report window.");
         notice = config.Bind("Report", "NoticeOnProblems", true,
             "After start-up, show a short notice in the corner when a mod did not start or threw errors.");
