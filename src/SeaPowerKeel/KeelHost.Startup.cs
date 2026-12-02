@@ -1,18 +1,20 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Collections;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using BepInEx;
+using System;
 using BepInEx.Bootstrap;
-using UnityEngine;
+using BepInEx.Logging;
+using BepInEx;
 using SeaPowerKeel.Checks;
 using SeaPowerKeel.Discovery;
+using SeaPowerKeel.CompatPacks;
 using SeaPowerKeel.Reporting;
 using SeaPowerKeel.Running;
 using SeaPowerKeel.Startup;
 using SeaPowerKeel.UI;
+using UnityEngine;
 
 namespace SeaPowerKeel;
 
@@ -28,7 +30,7 @@ internal sealed partial class KeelHost
     // right before the game shows its first load screen until the blocking mods have started. Nested coroutines are run here, not by
     // Unity, so both places move the same state.
     private readonly Stack<IEnumerator> runStack = new();
-    private bool advancing, blockingDone = true;
+    private bool advancing, blockingDone = true, blockingNow;
 
     private bool Advance(out object current)
     {
@@ -75,6 +77,7 @@ internal sealed partial class KeelHost
             return;
         log.LogInfo("The game starts its load screen: Keel starts the mods that asked for a blocking start now.");
         var watch = Stopwatch.StartNew();
+        blockingNow = true;
         try
         {
             while (!blockingDone && Advance(out object _))
@@ -85,6 +88,10 @@ internal sealed partial class KeelHost
         {
             blockingDone = true;
             log.LogError($"The blocking start failed: {ex}");
+        }
+        finally
+        {
+            blockingNow = false;
         }
         log.LogInfo($"The game waited {watch.ElapsedMilliseconds} ms for the blocking start.");
     }
@@ -112,8 +119,9 @@ internal sealed partial class KeelHost
         // 2. Find the plugins (metadata only, no mod code runs): before the wait, so mods that ask to start early are known.
         // The early scan is used when it saw the same folders (the usual case), so no DLL is read twice.
         var watch = Stopwatch.StartNew();
-        Keel.Plugins.AddRange(scan?.UseFor(enabled, Warn, skippedDlls)
-                              ?? Scanner.Scan(enabled, gameBuild, Warn, skippedDlls, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
+        var found = new ScanFindings();
+        Keel.Plugins.AddRange(scan?.UseFor(enabled, Warn, skippedDlls, found)
+                              ?? Scanner.Scan(enabled, gameBuild, Warn, skippedDlls, found, Paths.ManagedPath, Paths.BepInExAssemblyDirectory));
         log.LogInfo($"Found {Keel.Plugins.Count} plugin(s) in {Keel.Plugins.Select(p => p.Dll).Distinct().Count()} DLL(s) ({watch.ElapsedMilliseconds} ms).");
         Window?.Found(Keel.Plugins.Count);
         foreach (SkippedDll d in skippedDlls)
@@ -138,7 +146,7 @@ internal sealed partial class KeelHost
         RuleAnchorChain(enabled, liveRunner);
 
         // 4. Check, plan and start (see StartPlugins).
-        var pass = new Pass { Enabled = enabled, All = folders, Running = new HashSet<string>(), Early = early };
+        var pass = new Pass { Enabled = enabled, All = folders, Running = new HashSet<string>(), Early = early, Fresh = Keel.Plugins.ToList(), Found = found };
         yield return StartPlugins(pass);
         foreach (string line in LoadScreenEnd.Replay(pass.LoadScreenHooks))
             log.LogInfo(line);
@@ -296,6 +304,8 @@ internal sealed partial class KeelHost
         public int Started;
         public long Ms;
         public HashSet<string> LoadScreenHooks = new();
+        public List<PluginEntry> Fresh = new();         // the plugins this pass found: the only ones its compat packs see
+        public ScanFindings Found = new();
     }
 
     /// <summary>
@@ -304,6 +314,7 @@ internal sealed partial class KeelHost
     /// </summary>
     private IEnumerator StartPlugins(Pass pass)
     {
+        yield return RunCompatPacks(pass);
         var watch = Stopwatch.StartNew();
         // Early mods: only the blocking ones are checked now (the others are checked in the first frames, the rest during the load
         // screen).
@@ -350,6 +361,219 @@ internal sealed partial class KeelHost
             yield return null;
         pass.Started += sequence.StartedCount;
         pass.Ms = watch.ElapsedMilliseconds;
+    }
+
+    private readonly List<CompatPackDecl> compatPacks = new();
+
+    // Compat packs (see CompatPackPass) run before anything of the pass is checked, planned or loaded, at start-up and after a Mods menu
+    // reload alike: the compat packs of every folder that is on look at the plugins and libraries this pass found.
+    private IEnumerator RunCompatPacks(Pass pass)
+    {
+        compatPacks.RemoveAll(old => pass.Found.CompatPacks.Any(d => ModFolders.SamePath(d.Dll, old.Dll)));
+        compatPacks.AddRange(pass.Found.CompatPacks);
+        List<CompatPackDecl> declared = compatPacks.Where(d => pass.Enabled.Any(f => SameFolder(f, d.Folder))).ToList();
+        if (declared.Count == 0)
+            yield break;
+        var watch = Stopwatch.StartNew();
+        var without = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        yield return AskAboutCompatPacks(declared, pass, without);
+        declared.RemoveAll(d => without.Contains(d.Id));
+        var run = new CompatPackPass
+        {
+            Declared = declared, Plugins = pass.Fresh, Libraries = pass.Found.Libraries, Reload = pass.Reload,
+            ManagedPath = Paths.ManagedPath, BepInExCore = Paths.BepInExAssemblyDirectory, GameVersion = Application.version,
+            NativeSha256 = FileHash.Sha256(Path.Combine(Paths.ManagedPath, MethodSnapshot.AssemblyFile)),
+            CacheRoot = Path.Combine(Paths.BepInExRootPath, "cache", "Keel-compat"),
+            Trusted = TrustedCompatPacks(), Disabled = new(Ids(disabledCompatPacks.Value), StringComparer.OrdinalIgnoreCase),
+            Crash = crash, HoldCrashers = holdCrashers.Value, Skipped = skippedDlls, Log = log.LogInfo,
+            Load = liveRunner.LoadCompatPack, IndexedPath = liveRunner.IndexedPath, SetIndex = liveRunner.SetIndex,
+            Blocking = () => blockingNow, Pin = liveRunner.Pin,
+            ModsRunning = () => Keel.Plugins.Any(p => ReportFormat.IsRunning(p.State)),
+        };
+        foreach (object _ in run.Run())
+            yield return null;
+        waitingCompatPacks.RemoveAll(w => run.Untrusted.Any(d => d.Id == w.decl.Id));
+        waitingCompatPacks.AddRange(run.Untrusted.Select(d => (d, false)));
+        foreach (string n in run.Notes)
+        {
+            notes.Add(n);
+            log.Log(run.Stopped ? LogLevel.Warning : LogLevel.Info, n);
+        }
+        // Holds are read at start-up only (CrashGuard.Apply): one that names a copy is decided now that the images are known.
+        if (!pass.Reload)
+            crash?.HoldPrepared(pass.Fresh, holdCrashers.Value);
+        log.LogInfo($"Compat packs done ({watch.ElapsedMilliseconds} ms, frames included).");
+        StartCoroutine(TellAboutCompatPacks(run, pass.Fresh));
+    }
+
+    // Before the pass: a compat pack this file of which the player has not said yes to is asked about in a game message box (never a
+    // silent hold, his rule 2026-11-30). Trust writes the trust, Play without leaves it out of this pass, Later and X run nothing of
+    // it. While the game waits for a blocking start it cannot draw the box: the pass then holds as usual and the box after it says so.
+    private IEnumerator AskAboutCompatPacks(List<CompatPackDecl> declared, Pass pass, HashSet<string> without)
+    {
+        Dictionary<string, string> trusted = TrustedCompatPacks();
+        var disabled = new HashSet<string>(Ids(disabledCompatPacks.Value), StringComparer.OrdinalIgnoreCase);
+        // Play without, chosen in the last game's report: this start only, without asking again.
+        if (File.Exists(PlayWithoutFile))
+        {
+            try
+            {
+                without.UnionWith(File.ReadAllLines(PlayWithoutFile).Select(x => x.Trim()).Where(x => x.Length > 0));
+                File.Delete(PlayWithoutFile);
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning($"Could not read {PlayWithoutFile}: {ex.Message}");
+            }
+            log.LogInfo($"Compat pack question: Play without, chosen in the report ({string.Join(", ", without)}).");
+        }
+        declared = declared.Where(d => !without.Contains(d.Id)).ToList();
+        List<CompatPackDecl> asking = declared.Where(d => !disabled.Contains(d.Id)
+            && !(trusted.TryGetValue(d.Id, out string sha) && sha.Equals(d.Sha256, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (asking.Count == 0 || blockingNow)
+            yield break;
+        int held = pass.Fresh.Where(p => p.State == PluginState.Pending).Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        List<CompatPackText.Ask> asks = asking.Select(d => new CompatPackText.Ask
+        {
+            Label = d.Label, Sha256 = d.Sha256, TrustedSha256 = trusted.TryGetValue(d.Id, out string old) ? old : null,
+            Claimed = CompatPackPass.ClaimedIn(d, pass.Fresh, pass.Found.Libraries), Held = Math.Max(0, held - 1), FailClosed = d.FailClosed,
+        }).ToList();
+        GameMessage box = GameMessage.Open(CompatPackText.Question(asks), "Trust", "Play without", "Later");
+        // The loading window says Keel waits for a click, not "still loading" (seen in the VM 2026-11-30).
+        if (box != null)
+            Loading.LoadingWindow.WaitingFor = "Keel asks about a compat pack (in the game window)";
+        while (box != null && box.IsOpen)
+            yield return null;
+        Loading.LoadingWindow.WaitingFor = null;
+        log.LogInfo($"Compat pack question: {(box == null ? "the game could not show it" : box.Answer switch { 0 => "Trust", 1 => "Play without", _ => "Later" })} ({string.Join(", ", asking.Select(d => d.Id))}).");
+        if (box?.Answer == 0)
+            asking.ForEach(TrustCompatPack);
+        else if (box?.Answer == 1)
+            without.UnionWith(asking.Select(d => d.Id));
+    }
+
+    // After the pass: one game message box with what compat packs changed and held. A stopped pass shows it every time; changed and held
+    // mods only when that differs from the last start (Keel-compat-seen.txt), so a pack that always keeps the same mods out does
+    // not ask at every start.
+    private IEnumerator TellAboutCompatPacks(CompatPackPass run, List<PluginEntry> plugins)
+    {
+        List<PluginEntry> modified = plugins.Where(p => p.PreparedDll != null).GroupBy(p => p.Dll).Select(g => g.First()).ToList();
+        if (!run.Stopped && modified.Count == 0 && run.Held.Count == 0)
+            yield break;
+        string seenFile = Path.Combine(Paths.BepInExRootPath, "Keel-compat-seen.txt");
+        string now = string.Join("\n", modified.Select(p => $"{p.Sha256} {p.PreparedSha256}").Concat(run.Held.Select(h => $"{h.mod} {h.why}")).OrderBy(x => x));
+        string seen = File.Exists(seenFile) ? File.ReadAllText(seenFile) : null;
+        if (!run.Stopped && seen == now)
+            yield break;
+        while (!done)
+            yield return null;
+        string by = string.Join(", ", modified.Select(p => p.PreparedBy).Concat(run.Declared.Select(d => d.Label)).Distinct());
+        int stoppedHeld = run.Stopped ? plugins.Where(p => p.State == PluginState.NotStarted).Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() : 0;
+        GameMessage box = GameMessage.Open(CompatPackText.After(by, modified.Count, run.Held, run.StopReason, stoppedHeld), "OK", "Report");
+        while (box != null && box.IsOpen)
+            yield return null;
+        if (box?.Answer == 1)
+            showWindow = true;
+        if (box != null && !run.Stopped)
+        {
+            try
+            {
+                File.WriteAllText(seenFile, now);
+            }
+            catch (Exception ex)
+            {
+                log.LogDebug($"Could not write {seenFile}: {ex.Message}");
+            }
+        }
+    }
+
+    // Compat packs that did not run only because the player has not trusted that file yet; the report offers Trust for each.
+    private readonly List<(CompatPackDecl decl, bool trusted)> waitingCompatPacks = new();
+
+    // The player's yes for this exact file: its id=SHA-256 goes into TrustedCompatPacks (replacing an older entry of the same id). It
+    // runs from the next pass on (next start or a Mods menu reload); a pack's installer must not write this for the player.
+    private void TrustCompatPack(CompatPackDecl decl)
+    {
+        IEnumerable<string> others = Ids(trustedCompatPacks.Value).Where(x => !x.Split('=')[0].Trim().Equals(decl.Id, StringComparison.OrdinalIgnoreCase));
+        trustedCompatPacks.Value = string.Join(",", others.Append($"{decl.Id}={decl.Sha256}"));
+        int i = waitingCompatPacks.FindIndex(w => w.decl == decl);
+        if (i >= 0)
+            waitingCompatPacks[i] = (decl, true);
+        log.LogInfo($"The player trusted the compat pack {decl.Label} ({decl.Id}, SHA-256 {decl.Sha256}); it runs from the next start or Mods menu reload.");
+    }
+
+    private void DrawWaitingCompatPacks()
+    {
+        // One card per pack, every fact said once (his pick "A", 2026-12-01): the report's note about it is not drawn again above.
+        foreach ((CompatPackDecl decl, bool trusted) in waitingCompatPacks.ToList())
+        {
+            GUILayout.BeginHorizontal(cardStyle);
+            GUILayout.BeginVertical();
+            GUILayout.Label($"<color=#{KeelPalette.Amber:X6}>{(trusted ? "Trusted:" : "Waiting for your OK:")}</color>  {decl.Label}  " +
+                            $"<color=#{KeelPalette.Muted:X6}>(compat pack)</color>", nameStyle);
+            int held = HeldBy(decl);
+            GUILayout.Label($"changes up to {decl.Claims.Count} mod DLL(s)" + (held > 0 ? $"  ·  {held} mod(s) held until it runs" : "") +
+                            (trusted ? "  ·  runs from the next start or Mods menu reload" : ""), noteStyle);
+            // The whole checksum, never a cut one (his word 2026-12-01): Trust is for exactly this file.
+            GUILayout.Label($"SHA-256 {decl.Sha256}", sourceStyle);
+            GUILayout.EndVertical();
+            if (!trusted)
+            {
+                GUILayout.BeginVertical(GUILayout.Width(128));
+                RowButton("Trust", 120, () => TrustCompatPack(decl));
+                GUILayout.Space(6);
+                RowButton("Play without", 120, () => PlayWithout(decl));
+                GUILayout.EndVertical();
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
+        }
+    }
+
+    // Mod folders held this start because the pack did not run (their reason names it, CompatPackPass.HeldReason).
+    private int HeldBy(CompatPackDecl decl) => Keel.Plugins
+        .Where(p => p.State == PluginState.NotStarted && (p.Reason ?? "").StartsWith($"Held until {decl.Label} runs", StringComparison.Ordinal))
+        .Select(p => p.Folder?.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+
+    private static string PlayWithoutFile => Path.Combine(Paths.BepInExRootPath, "Keel-play-without.txt");
+
+    // Play without from the report: this start's mods are held already, so the game starts again once without the pack (the file is
+    // read and deleted at the next start, AskAboutCompatPacks).
+    private void PlayWithout(CompatPackDecl decl)
+    {
+        try
+        {
+            File.AppendAllText(PlayWithoutFile, decl.Id + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning($"Play without {decl.Label}: {ex.Message}");
+            return;
+        }
+        log.LogInfo($"Play without {decl.Label} ({decl.Id}): the game starts again once without it.");
+        RestartGame();
+    }
+
+    // The check made during the splash, when it can stand for this DLL: never for a prepared one, which is checked as its image
+    // (the splash check was made on the published file).
+    private Preflight.Result SplashCheck(PluginEntry first, string dll, bool noBaselines, out string state)
+    {
+        state = null;
+        return first.PreparedDll != null ? null : preparedChecks?.Take(dll, noBaselines, out state);
+    }
+
+    private static IEnumerable<string> Ids(string list) => list.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0);
+
+    private Dictionary<string, string> TrustedCompatPacks()
+    {
+        var trusted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string pair in Ids(trustedCompatPacks.Value))
+        {
+            int eq = pair.IndexOf('=');
+            if (eq > 0)
+                trusted[pair.Substring(0, eq).Trim()] = pair.Substring(eq + 1).Trim();
+        }
+        return trusted;
     }
 
     // Load every DLL and create every Anchor Chain mod before any of them starts (as Anchor Chain does: a mod that looks for another
@@ -489,7 +713,8 @@ internal sealed partial class KeelHost
         if (added.Count > 0)
         {
             pass.Running = new HashSet<string>(Keel.Plugins.Where(p => ReportFormat.IsRunning(p.State)).Select(p => p.Guid));
-            fresh = ScanAdded(added, pass.Running);
+            fresh = ScanAdded(added, pass.Running, pass.Found);
+            pass.Fresh = fresh;
             RuleAnchorChain(now, liveRunner);
             yield return StartPlugins(pass);
             reloadProgress = null;
@@ -531,10 +756,10 @@ internal sealed partial class KeelHost
     }
 
     // Folders switched on in the Mods menu: their plugins, minus those already running and those switched off earlier in this game.
-    private List<PluginEntry> ScanAdded(List<ModFolder> added, HashSet<string> running)
+    private List<PluginEntry> ScanAdded(List<ModFolder> added, HashSet<string> running, ScanFindings found)
     {
         var scanSkipped = new List<SkippedDll>();
-        List<PluginEntry> fresh = Scanner.Scan(added, gameBuild, Warn, scanSkipped, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
+        List<PluginEntry> fresh = Scanner.Scan(added, gameBuild, Warn, scanSkipped, found, Paths.ManagedPath, Paths.BepInExAssemblyDirectory);
         skippedDlls.RemoveAll(old => added.Any(folder => SameFolder(folder, old.Folder)));
         skippedDlls.AddRange(scanSkipped);
         liveRunner.AddFolders(added, scanSkipped);

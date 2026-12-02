@@ -27,6 +27,9 @@ internal sealed class Runner
     private readonly GameObject host;
     private readonly Dictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> libraryIndex = new(StringComparer.OrdinalIgnoreCase);  // assembly name -> path
+    // A compat pack's worker can make the runtime ask Resolve for an assembly while the main thread loads: the collections above and
+    // keelLoaded are only touched under this lock.
+    private readonly object loadLock = new();
     private readonly List<(string[] namespaces, PluginEntry plugin)> owners = new();
     private PluginEntry starting;
     private Assembly startingAsm;
@@ -96,22 +99,26 @@ internal sealed class Runner
     /// </summary>
     public void AddFolders(IEnumerable<ModFolder> folders, IEnumerable<SkippedDll> skipped)
     {
-        var versionFiltered = new HashSet<string>(skipped.Where(d => d.VersionFiltered).Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
-        foreach (string name in libraryIndex.Where(entry => versionFiltered.Contains(entry.Value)).Select(entry => entry.Key).ToArray())
-            libraryIndex.Remove(name);
-        foreach (ModFolder f in folders)
+        // A compat pack's worker may ask Resolve for a library meanwhile: the index is only touched under the lock.
+        lock (loadLock)
         {
-            try
+            var versionFiltered = new HashSet<string>(skipped.Where(d => d.VersionFiltered).Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
+            foreach (string name in libraryIndex.Where(entry => versionFiltered.Contains(entry.Value)).Select(entry => entry.Key).ToArray())
+                libraryIndex.Remove(name);
+            foreach (ModFolder f in folders)
             {
-                foreach (string dll in Directory.GetFiles(f.Path, "*.dll", SearchOption.AllDirectories))
+                try
                 {
-                    if (!versionFiltered.Contains(dll))
-                        libraryIndex.TryAdd(Path.GetFileNameWithoutExtension(dll), dll);
+                    foreach (string dll in Directory.GetFiles(f.Path, "*.dll", SearchOption.AllDirectories))
+                    {
+                        if (!versionFiltered.Contains(dll))
+                            libraryIndex.TryAdd(Path.GetFileNameWithoutExtension(dll), dll);
+                    }
                 }
-            }
-            catch (Exception)
-            {
-                // unreadable folder: the scanner already said so
+                catch (Exception)
+                {
+                    // unreadable folder: the scanner already said so
+                }
             }
         }
     }
@@ -123,7 +130,10 @@ internal sealed class Runner
     /// </summary>
     public int TurnOff(PluginEntry p)
     {
-        Assembly asm = loaded.TryGetValue(Path.GetFullPath(p.Dll), out Assembly a) ? a : p.Instance?.GetType().Assembly;
+        Assembly a;
+        lock (loadLock)
+            loaded.TryGetValue(Path.GetFullPath(p.LoadPath), out a);
+        Assembly asm = a ?? p.Instance?.GetType().Assembly;
         int removed = asm != null ? RemovePatches(p, PatchesIn(asm)) : 0;
         StopInstance(p);
         return removed;
@@ -173,8 +183,7 @@ internal sealed class Runner
         Assembly already = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == name);
         if (already != null)
             return already;
-        string path = name == "AnchorChain" && AnchorChainDll != null ? AnchorChainDll
-                    : libraryIndex.TryGetValue(name, out string p) ? p : null;
+        string path = name == "AnchorChain" && AnchorChainDll != null ? AnchorChainDll : IndexedPath(name);
         if (path == null && name == AcLoaderShim.PreloaderAssembly && AnchorChainDll != null)
             return PreloaderStub();   // Anchor Chain's DLL needs its preloader's interface to load AnchorChainLoader (see AcLoaderShim)
         if (path == null)
@@ -206,7 +215,8 @@ internal sealed class Runner
             try
             {
                 preloaderStub = AcLoaderShim.BuildPreloaderStub();
-                keelLoaded.Add(preloaderStub);
+                lock (loadLock)
+                    keelLoaded.Add(preloaderStub);
                 log.LogInfo("Anchor Chain's preloader is not installed: Keel provides the one interface of it that Anchor Chain's DLL needs (AnchorChain.Preloader.IPluginLoader).");
             }
             catch (Exception ex)
@@ -239,6 +249,38 @@ internal sealed class Runner
     private readonly HashSet<Assembly> keelLoaded = new();
     private readonly HashSet<PluginEntry> ownerRegistered = new();
 
+    /// <summary>The file the library index hands out for an assembly name, or null.</summary>
+    public string IndexedPath(string name)
+    {
+        lock (loadLock)
+            return libraryIndex.TryGetValue(name, out string p) ? p : null;
+    }
+
+    /// <summary>A compat pack's image in place of a published library (or plugin DLL), so mods asking for it by name get the image; null takes the name out.</summary>
+    public void SetIndex(string name, string path)
+    {
+        lock (loadLock)
+        {
+            if (path == null)
+                libraryIndex.Remove(name);
+            else
+                libraryIndex[name] = path;
+        }
+    }
+
+    // Images a compat pack made, with the SHA-256 Keel validated: loaded only while the file still has it (CompatPackPass).
+    private readonly Dictionary<string, string> pinned = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Keel validated this image with this SHA-256: <see cref="Load"/> refuses the file if it changed since.</summary>
+    public void Pin(string path, string sha256)
+    {
+        lock (loadLock)
+            pinned[Path.GetFullPath(path)] = sha256;
+    }
+
+    /// <summary>Loads a compat pack's DLL (see CompatPackPass): the same load as a plugin's, before any plugin of the pass is loaded.</summary>
+    public Assembly LoadCompatPack(string path) => Load(path);
+
     private static string LocationOf(Assembly a)
     {
         try
@@ -254,18 +296,25 @@ internal sealed class Runner
     private Assembly Load(string path)
     {
         string full = Path.GetFullPath(path);
-        if (!loaded.TryGetValue(full, out Assembly a))
+        lock (loadLock)
         {
-            // Already in the game (someone else loaded that very file): use that one, it is not ours.
-            a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => string.Equals(LocationOf(x), full, StringComparison.OrdinalIgnoreCase));
-            if (a == null)
+            if (!loaded.TryGetValue(full, out Assembly a))
             {
-                a = Assembly.LoadFrom(full);
-                keelLoaded.Add(a);
+                // A compat pack's image is checked when the pass validates it, and loaded later: a file changed in between (a worker of
+                // the compat pack still writing) is not the file Keel checked.
+                if (pinned.TryGetValue(full, out string sha) && !string.Equals(FileHash.Sha256(full), sha, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException($"{Path.GetFileName(full)} changed after Keel checked it (copy, SHA-256 {FileHash.Short(sha)} when checked): Keel does not load it.");
+                // Already in the game (someone else loaded that very file): use that one, it is not ours.
+                a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => string.Equals(LocationOf(x), full, StringComparison.OrdinalIgnoreCase));
+                if (a == null)
+                {
+                    a = Assembly.LoadFrom(full);
+                    keelLoaded.Add(a);
+                }
+                loaded[full] = a;
             }
-            loaded[full] = a;
+            return a;
         }
-        return a;
     }
 
     // Everything that gets loaded while Keel loads or starts a plugin is Keel's doing (an AnchorChain.dll copy next to a mod,
@@ -273,11 +322,16 @@ internal sealed class Runner
     private void OnAssemblyLoad(object sender, AssemblyLoadEventArgs e)
     {
         if (starting != null)
-            keelLoaded.Add(e.LoadedAssembly);
+            lock (loadLock)
+                keelLoaded.Add(e.LoadedAssembly);
     }
 
     /// <summary>Did Keel itself load this assembly (as opposed to Anchor Chain's preloader, BepInEx or the game)?</summary>
-    public bool OwnsAssembly(Assembly a) => keelLoaded.Contains(a);
+    public bool OwnsAssembly(Assembly a)
+    {
+        lock (loadLock)
+            return keelLoaded.Contains(a);
+    }
 
     /// <summary>Is an Anchor Chain loader in the game that Keel did not bring in itself?</summary>
     public bool AnchorChainRunning() => GameState.AnchorChainRunning(OwnsAssembly);
@@ -307,7 +361,10 @@ internal sealed class Runner
         startupException = null;
         try
         {
-            asm = Load(p.Dll);
+            // A compat pack's validated images first (a mod that sets up its companions in its constructor finds them loaded).
+            foreach (string first in p.LoadFirst)
+                Load(first);
+            asm = Load(p.LoadPath);
             startingAsm = asm;
             Type type = asm.GetType(p.TypeName, throwOnError: true);
             RegisterOwner(p, asm);
@@ -350,7 +407,7 @@ internal sealed class Runner
         startupException = null;
         try
         {
-            asm = Load(p.Dll);
+            asm = Load(p.LoadPath);
             startingAsm = asm;
             Type type = asm.GetType(p.TypeName, throwOnError: true);
             RegisterOwner(p, asm);
