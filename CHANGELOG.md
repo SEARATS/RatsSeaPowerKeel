@@ -2,41 +2,16 @@
 
 ## Unreleased
 
+### For players
+
+### For mod authors
+
+### Under the hood
+
 ## 0.9.0 - 2026-12-03 - just Keel, compat packs, startup prep, start early, Options tab
 
-- **Out of memory blames no mod**: a crash with Unity's breakpoint (0x80000003) after the game logged a failed memory allocation holds no mod and says the game ran out of memory
-  - why: the mod on top of the stack only asked for memory at that moment; Keel held Topographic Map that way (crash group 43)
-- **Compat packs** ([for mod authors](docs/for-mod-authors.md#compat-packs)): a mod can declare code that looks at every DLL before Keel loads it, keeps DLLs out with a reason, or hands Keel an adapted copy of a DLL it claimed by SHA-256
-  - why: a pack can keep other authors' mods working on a new game build without touching their files
-  - runs only when the player trusts that exact file: a game message box asks before the mods start (Trust, Play without, Later), also **Trust** in the report; stored in `Loading.TrustedCompatPacks`; an update of the compat pack asks again
-  - never a silent hold: a box after the start lists what compat packs changed and held (caution: modified mods may behave differently, bugs go to the pack first)
-  - Keel checks every copy itself (same plugins, no new references, made for this game build) and checks its SHA-256 again right before it loads it
-  - authors can refuse copies of their DLL (`Keel.NoCompatPack`); keeping a DLL out stays possible and shows in the report
-  - the report shows each compat pack and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
-- **Mod list read as the game reads it**: Keel now stops at `NumberOfModFiles` in `usersettings.ini`, like the game
-  - why: leftover `ModNDirectory` lines past that count made Keel list and start mods the game itself had not loaded
-- **Unit tests**: `tests/SeaPowerKeel.Tests` (xUnit) for start order, versions, mod list, crash text and report states, run on every pull request without game files
-  - why: the self-test needs a game folder, so CI never ran it; bugs found the hard way get a test so they stay fixed
-- **Source in topic folders**: the loader's 49 files sit in folders with their own namespaces (`Startup`, `Discovery`, `Checks`, `Running`, `Crash` ...), and `Keel.cs` (2,200 lines) is split into one `KeelHost.<Topic>.cs` per part
-  - why: one flat folder was hard to find your way in; no change for players or mod authors ([layout](docs/building.md#the-loaders-folders))
-- **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
-- **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
-  - why: the old video showed the old name; Linux players had no video
-- **The log names the game build and Steam branch** (PR #34 by lukexcom): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
-  - why: a report shows at once whether a player is on a beta or an old build
-- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
-- **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
-  - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
-  - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
-  - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
-  - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
-  - a crash while a helper prepares is pinned on its mod: the crash window and the next start's note name it (they said no mod was to blame)
-  - a helper that fails and a standalone preloader that fails now show as notes in the report, not only in the log
-  - the splash checks are really used now: the early scan wrote `C:/.../StreamingAssets\Mod\x.dll`, the start asked with backslashes, so every DLL was checked a second time (version check 396 ms down to 19 ms in the test VM)
-  - the log says how many DLLs used the check made during the splash, and why the others were checked again
-- **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
-  - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
-  - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.
+### For players
+
 - **New name: just Keel** (Steam title *Keel - Sea Power Mod Loader*): shown as Keel in the game, the Mods list, the cards, the report, window titles and message boxes
   - why: the loader is for every Sea Power modder, not only the R.A.T.S. mods
   - plugin ids, folders and DLL names stay, so nothing changes for installs
@@ -50,14 +25,97 @@
   - `Skip`: always Ignore; `Ask`: the game always asks, as before
   - the report names the mods Keel answered for
   - a Workshop item whose metadata misses the game version still gets no updates from the game: only its author can fix that
+- **`StartEarly` mods start in the game's first frames**, one per frame, next to the game (they no longer hold it up)
+- **The main-menu card no longer hitches the game once a second**
+  - the type lookups are made once
+  - the menu is measured on a screen-size change or a new scene, then every 10 s (a mod may add an entry later)
+  - where the game's UI root has no size, the menu view is the frame
+- **Main-menu card is smaller**, shows up to two changed mods
+  - its × and a dismissed loading window leave a small Keel report button on the main menu; that button has its own ×
+- **Out of memory blames no mod**: a crash with Unity's breakpoint (0x80000003) after the game logged a failed memory allocation holds no mod and says the game ran out of memory
+  - why: the mod on top of the stack only asked for memory at that moment; Keel held Topographic Map that way (crash group 43)
+- **A mod start fails only when it really broke** (PR #15): the entry point threw, or an exception escaped a plugin's Awake
+  - a failed start: Keel takes off the Harmony patches the mod added in its constructor and entry point, and stops it
+  - patches a plugin adds later (BepInEx `Start()`, coroutines) stay; restart the game to clear a failed mod fully
+  - a mod that catches its own error and logs it (an optional feature) keeps running, marked with errors
+  - errors logged during a start count for that mod only when its code is on the stack; game and Unity errors blame nobody
+- **Broken patches at runtime also catch missing game types** (`RemoveBrokenPatches`)
+  - a patch comes off only when owner and overload are clear; with several patched overloads Keel only names the mod
+  - a mod that merely called a patched game method no longer hides the mod whose patch broke
+  - mods sharing one DLL can use their plugin ID as Harmony ID so Keel tells their patches apart
+- **Mod list read as the game reads it**: Keel now stops at `NumberOfModFiles` in `usersettings.ini`, like the game
+  - why: leftover `ModNDirectory` lines past that count made Keel list and start mods the game itself had not loaded
+- **The in-game report groups plugins by mod** (PR #13)
+  - a mod with one DLL: one compact row
+  - a pack with several DLLs: one header row that opens to its plugins; only packs with issues open by themselves
+  - a closed pack still shows its issue count
+  - Local or the Workshop id after the mod name; DLL names lined up at the right edge
+- **The text report names each plugin's Workshop pack** (name and id)
+- **Send report shows the board's answer** under the report number: a known problem and the version that fixes it, or a new one
+- **Send report says first when a fix is out**: "Known problem, fixed in <mod> <version>: please update"
+  - only when the crash is pinned on a mod and the board lists a fix newer than the installed version; sending stays possible
+  - only the mod's name goes out for that; offline or slow (4 s) means no hint
+- **Restart keeps the Linux launch options** (issue #4): under Proton, Keel's restart now starts the game inside Wine instead of through the steam link
+  - why: the steam link started it without `WINEDLLOVERRIDES`, so BepInEx and Keel did not load after a restart
+  - the restarted game no longer inherits Doorstop's `DOORSTOP_*` variables: with them Doorstop skipped the new game (also for installs outside Steam)
+  - on Windows a Steam install still restarts through Steam
+- **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
+  - why: the old video showed the old name; Linux players had no video
+
+### For mod authors
+
+- **Compat packs keep other authors' mods running on a new game build** ([for mod authors](docs/for-mod-authors.md#compat-packs)): a mod can declare code that looks at every DLL before Keel loads it, keeps DLLs out with a reason, or hands Keel an adapted copy of a DLL it claimed by SHA-256
+  - why: a pack can keep other authors' mods working on a new game build without touching their files
+  - runs only when the player trusts that exact file: a game message box asks before the mods start (Trust, Play without, Later), also **Trust** in the report; stored in `Loading.TrustedCompatPacks`; an update of the compat pack asks again
+  - never a silent hold: a box after the start lists what compat packs changed and held (caution: modified mods may behave differently, bugs go to the pack first)
+  - Keel checks every copy itself (same plugins, no new references, made for this game build) and checks its SHA-256 again right before it loads it
+  - authors can refuse copies of their DLL (`Keel.NoCompatPack`); keeping a DLL out stays possible and shows in the report
+  - the report shows each compat pack and every DLL it changed or kept out; the published file's SHA-256 stays in the report and the crash hold
+- **Mods can prepare startup data during the splash** (PR #16 and #31, [guide](docs/for-mod-authors.md#prepare-startup-data))
+  - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
+  - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
+  - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
+  - a `*Preloader.dll` in an enabled mod folder runs before Keel starts (exported `Preload(...)`), no manifest needed
+  - a crash while a helper prepares is pinned on its mod: the crash window and the next start's note name it (they said no mod was to blame)
+  - a helper that fails and a standalone preloader that fails now show as notes in the report, not only in the log
+  - the splash checks are really used now: the early scan wrote `C:/.../StreamingAssets\Mod\x.dll`, the start asked with backslashes, so every DLL was checked a second time (version check 396 ms down to 19 ms in the test VM)
+  - the log says how many DLLs used the check made during the splash, and why the others were checked again
+- **Select mod DLLs by game build** ([mod author guide](docs/for-mod-authors.md#select-dlls-by-game-build))
+  - Optional `[GameVersions]` rules in `keel.ini` match exact versions, release ranges or the SHA-256 of `Seapower-Scripts.dll`, including beta updates that reuse a version string.
+  - Older `globe` and `flat` rules still work and produce a deprecation note. Keel reports why it skipped each DLL.
+- **`BlockingStart=true` makes the game wait for a mod** (`_info.ini` `[Keel]`, or `AssemblyMetadata("Keel.BlockingStart", "true")` in the DLL; PR #9): the mod starts right before the game's first load screen, and the game waits for it
+  - why: a mod that replaces the load-screen pictures must run before the first one shows
+  - implies `StartEarly`
+- **The early opt-in is seen in the DLL too**: Keel looks at the plugins of the mod list on disk before the game's first frame
+  - the same scan serves the start when the game's list matches it, so no DLL is read twice
+- **Early start waits only for what it needs**: only the early mods' DLLs are checked before they start; setup look, What's new, pack check and the other mods' check follow
+  - one game-version index serves all three check steps
+- **Mods can record what they are doing** (`Keel.ForPlugin(...).BeginActivity(...)`, `Keel.TrackActivity(ActivityContext)`)
+  - written to the journal before the operation starts and when it ends, nested scopes included
+  - why: a native crash often leaves an empty stack; the last activity gives the next report some context
+  - never throws (blank owner, unknown kind: an empty scope); at most 20 per second and 5000 per session, details cut at 200 characters
+- **Crash report and watcher show the last activities** apart from the blame
+  - context only: an unfinished activity never holds a mod out
 - **Keel names game methods that changed under an out-of-date Harmony mod** ([method history](docs/method-history.md))
   - why: a mod whose `_info.ini` names an older game version may patch code that changed since; the report says which targets and lookups
   - compares the installed `Seapower-Scripts.dll` with a bundled snapshot of that older build (first one: 0.9.3-261116, from SEARATS/binaries)
   - names a changed method body, changed callers or changed callees; Standard and Strict still decide whether the mod starts
   - the result is cached per mod DLL and game build, so later starts skip the scan
-- **`BlockingStart=true`** (`_info.ini` `[Keel]`, or `AssemblyMetadata("Keel.BlockingStart", "true")` in the DLL; rgreat, PR #9): the mod starts right before the game's first load screen, and the game waits for it
-  - why: a mod that replaces the load-screen pictures must run before the first one shows
-  - implies `StartEarly`
+- **The compatibility check reads Harmony's ref, out and pointer argument kinds** when matching overloads (false warning on UNREP's speed patch)
+- **Tools can read the report window and its text**: `Keel.GetUiState()`, `SetReportOpen(bool)`, `GetReport()`
+  - why: a tool can see the report window and not click through it
+  - `GetReport()` builds the text without writing `Keel-report.txt`
+
+### Under the hood
+
+- **Unit tests**: `tests/SeaPowerKeel.Tests` (xUnit) for start order, versions, mod list, crash text and report states, run on every pull request without game files
+  - why: the self-test needs a game folder, so CI never ran it; bugs found the hard way get a test so they stay fixed
+- **Source in topic folders**: the loader's 49 files sit in folders with their own namespaces (`Startup`, `Discovery`, `Checks`, `Running`, `Crash` ...), and `Keel.cs` (2,200 lines) is split into one `KeelHost.<Topic>.cs` per part
+  - why: one flat folder was hard to find your way in; no change for players or mod authors ([layout](docs/building.md#the-loaders-folders))
+- **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
+- **The log names the game build and Steam branch** (PR #34): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
+  - why: a report shows at once whether a player is on a beta or an old build
+- **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
 - **The report shows each DLL's SHA-256**: short in the report window, full in `Keel-report.txt`
   - why: players can match a file with the checksum list of its release (`SHA256SUMS.txt`, GitHub release notes)
 - **Builds come out byte for byte the same**: deterministic build settings and a pinned .NET SDK (`global.json`)
@@ -65,56 +123,12 @@
 - **GitHub checks every release by itself**: it rebuilds Keel from the release's source, compares every file with the zip, checks them on VirusTotal and writes the result into the release notes
   - signed build proof per file: `gh attestation verify <file> --repo SEARATS/RatsSeaPowerKeel`
   - Keel now compiles against the official BepInEx release and Unity's public reference files, pinned by hash, on every PC alike
-- **`StartEarly` mods start in the game's first frames**, one per frame, next to the game (they no longer hold it up)
-- **The early opt-in is seen in the DLL too**: Keel looks at the plugins of the mod list on disk before the game's first frame
-  - the same scan serves the start when the game's list matches it, so no DLL is read twice
-- **Early start waits only for what it needs**: only the early mods' DLLs are checked before they start; setup look, What's new, pack check and the other mods' check follow
-  - one game-version index serves all three check steps
-- **The main-menu card no longer hitches the game once a second** (rgreat)
-  - the type lookups are made once
-  - the menu is measured on a screen-size change or a new scene, then every 10 s (a mod may add an entry later)
-  - where the game's UI root has no size, the menu view is the frame
 - 3 new self-test checks
-- **The in-game report groups plugins by mod** (PR #13 by agm-114)
-  - a mod with one DLL: one compact row
-  - a pack with several DLLs: one header row that opens to its plugins; only packs with issues open by themselves
-  - a closed pack still shows its issue count
-  - Local or the Workshop id after the mod name; DLL names lined up at the right edge
-- **The text report names each plugin's Workshop pack** (name and id)
-- **Mods can record what they are doing** (`Keel.ForPlugin(...).BeginActivity(...)`, `Keel.TrackActivity(ActivityContext)`)
-  - written to the journal before the operation starts and when it ends, nested scopes included
-  - why: a native crash often leaves an empty stack; the last activity gives the next report some context
-  - never throws (blank owner, unknown kind: an empty scope); at most 20 per second and 5000 per session, details cut at 200 characters
-- **Crash report and watcher show the last activities** apart from the blame
-  - context only: an unfinished activity never holds a mod out
-- **Main-menu card is smaller**, shows up to two changed mods
-  - its × and a dismissed loading window leave a small Keel report button on the main menu; that button has its own ×
-- **For tools**: `Keel.GetUiState()`, `SetReportOpen(bool)`, `GetReport()`
-  - why: a tool can see the report window and not click through it
-  - `GetReport()` builds the text without writing `Keel-report.txt`
 - 18 new self-test checks
-- **A mod start fails only when it really broke** (PR #15 by agm-114): the entry point threw, or an exception escaped a plugin's Awake
-  - a failed start: Keel takes off the Harmony patches the mod added in its constructor and entry point, and stops it
-  - patches a plugin adds later (BepInEx `Start()`, coroutines) stay; restart the game to clear a failed mod fully
-  - a mod that catches its own error and logs it (an optional feature) keeps running, marked with errors
-  - errors logged during a start count for that mod only when its code is on the stack; game and Unity errors blame nobody
-- **Broken patches at runtime** (`RemoveBrokenPatches`) also catch missing game types
-  - a patch comes off only when owner and overload are clear; with several patched overloads Keel only names the mod
-  - a mod that merely called a patched game method no longer hides the mod whose patch broke
-  - mods sharing one DLL can use their plugin ID as Harmony ID so Keel tells their patches apart
-- **The compatibility check reads Harmony's ref, out and pointer argument kinds** when matching overloads (false warning on UNREP's speed patch)
-- **Restart keeps the Linux launch options** (issue #4): under Proton, Keel's restart now starts the game inside Wine instead of through the steam link
-  - why: the steam link started it without `WINEDLLOVERRIDES`, so BepInEx and Keel did not load after a restart
-  - the restarted game no longer inherits Doorstop's `DOORSTOP_*` variables: with them Doorstop skipped the new game (also for installs outside Steam)
-  - on Windows a Steam install still restarts through Steam
 - **Every crash leaves `BepInEx\Keel-crash.json`** next to `Keel-crash.txt`, and *Save logs* / *Send report* pack it
   - the crash as fields: exception or native module and code, managed frames, the mod it is pinned on, Keel's step, the scene
   - why: the feedback board groups reports by these fields instead of guessing from log text
   - no paths, no arguments, no user names ([docs/crash-json.md](docs/crash-json.md))
-- **Send report shows the board's answer** under the report number: a known problem and the version that fixes it, or a new one
-- **Send report says first when a fix is out**: "Known problem, fixed in <mod> <version>: please update"
-  - only when the crash is pinned on a mod and the board lists a fix newer than the installed version; sending stays possible
-  - only the mod's name goes out for that; offline or slow (4 s) means no hint
 - `Keel-mods.txt` (the watcher's list) carries each mod's version
 - 12 new self-test checks
 - Release packaging uses a compile-time Noesis reference generated from the SHA-256-pinned `Noesis.GUI` 4.0.1 NuGet package.
