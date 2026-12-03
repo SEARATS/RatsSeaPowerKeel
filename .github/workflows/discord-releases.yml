@@ -27,6 +27,9 @@ jobs:
           AUTHOR: ${{ github.event.sender.login }}
           AVATAR: ${{ github.event.sender.avatar_url }}
         run: |
+          # Install steps and the checksum table are for GitHub; Discord gets the notes above them
+          BODY="$(printf '%s' "$BODY" | sed -e '/^\*\*Install:\*\*/,$d' -e '/^\*\*Checksums and virus scans\*\*/,$d')"
+          export BODY
           # a text of only spaces counts as no notes
           if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
             echo "no release notes, not posted"; exit 0
