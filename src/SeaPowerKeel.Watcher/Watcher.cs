@@ -304,6 +304,8 @@ internal static class Watcher
             return $"The game stopped while {name} was preparing its startup data ({Path.GetFileName(helper)}), so this mod is the cause. " +
                    "At the next start Keel skips that step until the mod is updated (when it holds out crashers); the mod itself still starts." + KeepsHappening;
         }
+        if (CrashText.OutOfMemory(block, Path.Combine(KeelNames.PlayerDataDir, "Player.log")))
+            return "The game ran out of memory (RAM or video memory) and stopped. The code that asked for memory at that moment is not the cause, so no mod is held. Fewer mods or lower texture settings help." + KeepsHappening;
         int hit = CrashText.FirstHit(block, mods.Select(m => m[2]).ToList());
         if (hit >= 0)
         {
