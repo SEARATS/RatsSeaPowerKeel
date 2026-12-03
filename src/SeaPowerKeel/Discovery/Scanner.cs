@@ -1,9 +1,10 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System;
 using Mono.Cecil;
 using SeaPowerKeel.Checks;
+using SeaPowerKeel.CompatPacks;
 using SeaPowerKeel.Reporting;
 using SeaPowerKeel.Startup;
 
@@ -32,7 +33,11 @@ internal static class Scanner
     /// <param name="searchDirs">Where Cecil looks for assemblies a DLL's attributes refer to (an enum argument such as
     /// BepInDependency's flags needs BepInEx.dll): the game's Managed folder and BepInEx\core. The mod folders are added.</param>
     /// <param name="skipped">Receives every DLL left out on purpose, with the reason (may be null).</param>
-    public static List<PluginEntry> Scan(IList<ModFolder> folders, GameBuild build, Action<string> warn, List<SkippedDll> skipped, params string[] searchDirs)
+    public static List<PluginEntry> Scan(IList<ModFolder> folders, GameBuild build, Action<string> warn, List<SkippedDll> skipped, params string[] searchDirs) =>
+        Scan(folders, build, warn, skipped, null, searchDirs);
+
+    /// <param name="findings">Receives the compat packs the DLLs declare and the libraries (DLLs without a plugin), in scan order (may be null).</param>
+    public static List<PluginEntry> Scan(IList<ModFolder> folders, GameBuild build, Action<string> warn, List<SkippedDll> skipped, ScanFindings findings, params string[] searchDirs)
     {
         var all = new List<PluginEntry>();
         int order = 0;
@@ -67,7 +72,7 @@ internal static class Scanner
                     skipped?.Add(new SkippedDll { Path = dll, Folder = folder, Reason = why, VersionFiltered = versionReason != null });
                     continue;
                 }
-                List<PluginEntry> found = ScanDll(dll, folder, warn, resolver);
+                List<PluginEntry> found = ScanDll(dll, folder, warn, resolver, findings, order);
                 // Some mods carry both entries in one DLL: the Anchor Chain one for the Workshop, the BepInEx one for players
                 // who copy the DLL into BepInEx\plugins. From a mod folder only the Anchor Chain entry is meant to run
                 // (the one Anchor Chain uses, the one the author tested); starting both would run the mod twice.
@@ -96,7 +101,21 @@ internal static class Scanner
         return all;
     }
 
-    private static List<PluginEntry> ScanDll(string dll, ModFolder folder, Action<string> warn, IAssemblyResolver resolver)
+    // Read as data like the opt-ins of ScanDll: the author's opt-out of copies, a compat pack the DLL declares (nothing of it
+    // runs before the player has trusted it, see CompatPackPass), or the DLL as a library when it has no plugin.
+    private static void Record(AssemblyDefinition assembly, string dll, ModFolder folder, Action<string> warn, List<PluginEntry> result, ScanFindings findings, int order)
+    {
+        bool noCompatPack = CompatPackDecl.OptsOut(assembly);
+        result.ForEach(e => e.NoCompatPack = noCompatPack);
+        if (findings == null)
+            return;
+        if (CompatPackDecl.Read(assembly, dll, folder, warn) is { } compatPack)
+            findings.CompatPacks.Add(compatPack);
+        else if (result.Count == 0)
+            findings.Libraries.Add(new LibraryDll { Path = dll, Folder = folder, AssemblyName = assembly.Name.Name, Order = order, NoCompatPack = noCompatPack });
+    }
+
+    internal static List<PluginEntry> ScanDll(string dll, ModFolder folder, Action<string> warn, IAssemblyResolver resolver, ScanFindings findings = null, int order = 0)
     {
         var result = new List<PluginEntry>();
         try
@@ -141,6 +160,7 @@ internal static class Scanner
                 entry.BlockingStart = dllBlocking;
                 result.Add(entry);
             }
+            Record(module.Assembly, dll, folder, warn, result, findings, order);
         }
         catch (BadImageFormatException)
         {
@@ -291,15 +311,17 @@ internal sealed class EarlyScan
     private readonly List<string> warnings = new();
     private readonly List<SkippedDll> skipped = new();
 
+    private readonly ScanFindings found = new();
+
     public static EarlyScan Of(List<ModFolder> enabled, GameBuild build, params string[] searchDirs)
     {
         var scan = new EarlyScan { folders = enabled };
-        scan.Plugins = Scanner.Scan(enabled, build, scan.warnings.Add, scan.skipped, searchDirs);
+        scan.Plugins = Scanner.Scan(enabled, build, scan.warnings.Add, scan.skipped, scan.found, searchDirs);
         return scan;
     }
 
     /// <summary>The plugins for <paramref name="enabled"/>, bound to its folders; null when the scan saw other folders.</summary>
-    public List<PluginEntry> UseFor(List<ModFolder> enabled, Action<string> warn, List<SkippedDll> skippedOut)
+    public List<PluginEntry> UseFor(List<ModFolder> enabled, Action<string> warn, List<SkippedDll> skippedOut, ScanFindings foundOut = null)
     {
         if (enabled.Count != folders.Count || enabled.Where((f, i) => !SamePath(f.Path, folders[i].Path)).Any())
             return null;
@@ -308,8 +330,14 @@ internal sealed class EarlyScan
             p.Folder = Rebind(p.Folder, enabled);
         foreach (SkippedDll d in skipped)
             d.Folder = Rebind(d.Folder, enabled);
+        foreach (CompatPackDecl d in found.CompatPacks)
+            d.Folder = Rebind(d.Folder, enabled);
+        foreach (LibraryDll d in found.Libraries)
+            d.Folder = Rebind(d.Folder, enabled);
         warnings.ForEach(warn);
         skippedOut.AddRange(skipped);
+        foundOut?.CompatPacks.AddRange(found.CompatPacks);
+        foundOut?.Libraries.AddRange(found.Libraries);
         return Plugins;
     }
 

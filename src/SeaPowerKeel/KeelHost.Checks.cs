@@ -119,6 +119,9 @@ internal sealed partial class KeelHost
     {
         string declared = null;
         string[] baselines = [];
+        // A prepared DLL is checked as the image Keel loads; the results stay keyed by the published file, so the map-build pairing
+        // (Preflight.MatchingMapBuild) still compares the published file names.
+        string image = dll.First().LoadPath;
         try
         {
             string[] compatibility = InfoVersion.ReadFolder(dll.First().Folder?.Path);
@@ -131,7 +134,7 @@ internal sealed partial class KeelHost
             log.LogDebug($"Could not find method history for {dll.Key}: {ex.Message}");
         }
         string state = null;
-        Preflight.Result ready = preparedChecks?.Take(dll.Key, baselines.Length == 0, out state);
+        Preflight.Result ready = SplashCheck(dll.First(), dll.Key, baselines.Length == 0, out state);
         if (state != null)
             splashChecks.Add((Path.GetFileName(dll.Key), state));
         if (ready != null)
@@ -140,13 +143,13 @@ internal sealed partial class KeelHost
             checks[dll.Key] = (declared, []);
             yield break;
         }
-        Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, dll.Key, baselines));
+        Task<HistoryPreflight.Review> task = baselines.Length == 0 ? null : Task.Run(() => history.Check(preflight, image, baselines));
         while (task != null && !task.IsCompleted)
             yield return null;
         try
         {
             HistoryPreflight.Review review = task?.GetAwaiter().GetResult();
-            keptResults[dll.Key] = review?.Result ?? preflight.Check(dll.Key);
+            keptResults[dll.Key] = review?.Result ?? preflight.Check(image);
             checks[dll.Key] = (declared, review?.Warnings ?? []);
         }
         catch (Exception ex)
