@@ -2,10 +2,10 @@
 
   python -I tools/release-check.py stage <dist folder>          the program files of a build with their SHA-256 (Markdown)
   python -I tools/release-check.py verify <tag> <dist folder>   compare the build with the release zip, check VirusTotal,
-                                                                write the result into the release notes
+                                                                write the result to the run's summary
 
 The dist folder is what tools/package.ps1 staged on the runner from the tagged commit, with the same SDK (global.json) and the
-same pinned references (tools/refs.ps1) as the developer's release build, so every program file must match byte for byte.
+same pinned references (tools/refs.ps1) as the developer's release build, so every program file must match.
 Needs GITHUB_TOKEN and GITHUB_REPOSITORY (set by Actions); VT_API_KEY (repository secret) for VirusTotal. Standard library only.
 """
 import hashlib
@@ -25,7 +25,6 @@ VT = "https://www.virustotal.com/api/v3"
 BIG = {"Microsoft", "Kaspersky", "BitDefender", "ESET-NOD32", "Avast", "AVG", "McAfee", "Symantec", "Sophos", "TrendMicro",
        "Malwarebytes", "Avira (no cloud)", "F-Secure", "GData", "Emsisoft", "DrWeb", "Fortinet", "CrowdStrike Falcon", "Google",
        "Panda", "Norton", "WithSecure"}
-START, END = "<!-- release-check:start -->", "<!-- release-check:end -->"
 
 
 def is_program(data):
@@ -137,20 +136,13 @@ def vt_cell(digest, data, name, key):
 def block(tag, rows, zip_row, all_match):
     run = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
     sha = os.environ.get("GITHUB_SHA", "")[:10]
-    verdict = "every program file matches the release zip byte for byte" if all_match else "**the rebuild does NOT match the release zip**"
-    lines = [START, "", f"**Checked by GitHub Actions** ([run]({run}))", "",
+    verdict = "all program files match the release zip" if all_match else "**the rebuild does NOT match the release zip**"
+    lines = [f"**Checked by GitHub Actions** ([run]({run}))", "",
              f"- Rebuilt from `{tag}` (commit `{sha}`) on GitHub's servers: {verdict}",
              f"- Signed build proof for each file: `gh attestation verify <file> --repo {os.environ['GITHUB_REPOSITORY']}`", "",
              "| File | SHA-256 | Rebuild | VirusTotal |", "|---|---|---|---|"]
     lines += [f"| `{name}` | `{digest}` | {match} | {cell} |" for name, digest, match, cell in rows + [zip_row]]
-    return "\n".join(lines + ["", END])
-
-
-def with_block(body, text):
-    body = body or ""
-    if START in body and END in body:
-        return body[:body.index(START)] + text + body[body.index(END) + len(END):]
-    return body.rstrip() + "\n\n" + text + "\n"
+    return "\n".join(lines)
 
 
 def verify(tag, dist):
@@ -170,7 +162,7 @@ def verify(tag, dist):
     cell, bad = vt_cell(zip_digest, zip_data, asset["name"], key)
     failed |= bad
     text = block(tag, rows, (asset["name"], zip_digest, "-", cell), all(r[2] == "yes" for r in rows))
-    github(f"/releases/{release['id']}", "PATCH", {"body": with_block(release["body"], text)})
+    # The result goes to the run's summary only: a release text says what changed, nothing else (his rule 2026-12-03).
     print(text)
     return 1 if failed else 0
 
