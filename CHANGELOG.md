@@ -8,6 +8,9 @@
 
 ### Under the hood
 
+- **Release check result stays in the Actions run**: it no longer writes a block into the release notes; a release text says what changed
+- **#releases posts only the notes** (no install steps or checksum table) and can post a release again by hand
+
 ## 0.9.0 - 2026-12-03 - just Keel, compat packs, startup prep, start early, Options tab
 
 ### For players
