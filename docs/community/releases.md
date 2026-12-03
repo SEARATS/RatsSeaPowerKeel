@@ -34,6 +34,11 @@ flowchart TD
 
 - Merge into `main` as often as needed; nothing ships.
 - Each PR adds its bullets under `## Unreleased` at the top of [CHANGELOG.md](../../CHANGELOG.md).
+  - under one of three headings: `### For players`, `### For mod authors`, `### Under the hood`
+  - each bullet starts with a **bold title that makes sense alone**: the release text is made from these titles
+    (GitHub release, the Drydock's #releases post and the Workshop change note); details go in sub-bullets
+  - no names in the bullets, we are one team; the PR number is enough
+  - `Under the hood` (tests, build, docs, self-test counts) stays out of the release text
 - **No version bump in a PR**: the version in the code and the CHANGELOG headings stay at the last release.
 - No virus scan in a PR: it runs on release day.
 
