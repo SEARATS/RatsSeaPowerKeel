@@ -43,6 +43,10 @@ jobs:
           if [ -z "$(tr -d '[:space:]' < notes.md)" ]; then
             echo "no release notes, not posted"; exit 0
           fi
+          # the table stays on GitHub; the post links it
+          if jq -e '(.body // "") | contains("**Checksums and virus scans**")' release.json > /dev/null; then
+            printf '\n[Checksums and VirusTotal results](%s)\n' "$(jq -r '.html_url' release.json)" >> notes.md
+          fi
           # jq builds the JSON so quotes in the notes cannot break it; Discord takes 4096 characters
           jq -n --rawfile body notes.md --slurpfile rel release.json '{username: "GitHub", embeds: [{
               title: ("[" + env.REPO + "] " + (if ($rel[0].name // "") == "" then env.TAG else $rel[0].name end))[0:256],
