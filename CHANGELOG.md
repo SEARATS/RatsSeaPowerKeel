@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
+## 0.9.0 - 2026-12-03 - just Keel, compat packs, startup prep, start early, Options tab
 
 - **Out of memory blames no mod**: a crash with Unity's breakpoint (0x80000003) after the game logged a failed memory allocation holds no mod and says the game ran out of memory
   - why: the mod on top of the stack only asked for memory at that moment; Keel held Topographic Map that way (crash group 43)
