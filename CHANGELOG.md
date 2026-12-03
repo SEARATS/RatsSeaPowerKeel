@@ -22,10 +22,10 @@
 - **How to test, for people and AI agents**: `docs/how-to-test.md` (setup, offline checks, test VM, log signals, record), linked from `AGENTS.md` and `CLAUDE.md`
 - **New install videos**: with KeelSetup, by hand and on Linux (Steam + Proton), linked from the Workshop page and README
   - why: the old video showed the old name; Linux players had no video
-- **The log names the game build and Steam branch** (PR #34 by lukexcom): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
+- **The log names the game build and Steam branch** (PR #34): game version, the branch picked in Steam (Default Public Version, Public Beta or an older release) and the SHA-256 of `Seapower-Scripts.dll`, right at Keel's start
   - why: a report shows at once whether a player is on a beta or an old build
 - **The BepInEx stub says Keel too**: its log lines and its name in BepInEx's list no longer say R.A.T.S. Keel (the rename had missed it); the crash window's Send report now says the logs go to the Keel developers
-- **Mods can prepare startup data during the splash** (PR #16 and #31 by agm-114, [guide](docs/for-mod-authors.md#prepare-startup-data))
+- **Mods can prepare startup data during the splash** (PR #16 and #31, [guide](docs/for-mod-authors.md#prepare-startup-data))
   - `[Keel] Prepare=<dll>` reads or indexes data on a worker while the game loads; mods wait with `Keel.WhenPrepared`
   - finished background compatibility checks are reused when the DLL hash still matches; pending or changed DLLs get the normal check
   - a mod with its own startup progress can hide Keel's loading window (`Keel.HandOffStartupWindow()`); the summary card still shows
@@ -55,7 +55,7 @@
   - compares the installed `Seapower-Scripts.dll` with a bundled snapshot of that older build (first one: 0.9.3-261116, from SEARATS/binaries)
   - names a changed method body, changed callers or changed callees; Standard and Strict still decide whether the mod starts
   - the result is cached per mod DLL and game build, so later starts skip the scan
-- **`BlockingStart=true`** (`_info.ini` `[Keel]`, or `AssemblyMetadata("Keel.BlockingStart", "true")` in the DLL; rgreat, PR #9): the mod starts right before the game's first load screen, and the game waits for it
+- **`BlockingStart=true`** (`_info.ini` `[Keel]`, or `AssemblyMetadata("Keel.BlockingStart", "true")` in the DLL; PR #9): the mod starts right before the game's first load screen, and the game waits for it
   - why: a mod that replaces the load-screen pictures must run before the first one shows
   - implies `StartEarly`
 - **The report shows each DLL's SHA-256**: short in the report window, full in `Keel-report.txt`
@@ -70,12 +70,12 @@
   - the same scan serves the start when the game's list matches it, so no DLL is read twice
 - **Early start waits only for what it needs**: only the early mods' DLLs are checked before they start; setup look, What's new, pack check and the other mods' check follow
   - one game-version index serves all three check steps
-- **The main-menu card no longer hitches the game once a second** (rgreat)
+- **The main-menu card no longer hitches the game once a second**
   - the type lookups are made once
   - the menu is measured on a screen-size change or a new scene, then every 10 s (a mod may add an entry later)
   - where the game's UI root has no size, the menu view is the frame
 - 3 new self-test checks
-- **The in-game report groups plugins by mod** (PR #13 by agm-114)
+- **The in-game report groups plugins by mod** (PR #13)
   - a mod with one DLL: one compact row
   - a pack with several DLLs: one header row that opens to its plugins; only packs with issues open by themselves
   - a closed pack still shows its issue count
@@ -93,7 +93,7 @@
   - why: a tool can see the report window and not click through it
   - `GetReport()` builds the text without writing `Keel-report.txt`
 - 18 new self-test checks
-- **A mod start fails only when it really broke** (PR #15 by agm-114): the entry point threw, or an exception escaped a plugin's Awake
+- **A mod start fails only when it really broke** (PR #15): the entry point threw, or an exception escaped a plugin's Awake
   - a failed start: Keel takes off the Harmony patches the mod added in its constructor and entry point, and stops it
   - patches a plugin adds later (BepInEx `Start()`, coroutines) stay; restart the game to clear a failed mod fully
   - a mod that catches its own error and logs it (an optional feature) keeps running, marked with errors
