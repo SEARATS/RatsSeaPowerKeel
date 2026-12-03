@@ -1,0 +1,41 @@
+# Posts real releases to the Drydock's #releases.
+# Only full releases with notes: prereleases, drafts and releases without a text stay out,
+# so a build per merge does not flood the channel (the plain webhook posted every one).
+# A release made by a workflow's own GITHUB_TOKEN never starts this (GitHub's rule), so
+# automatic per-merge releases stay out too; a release made by a person does post.
+name: Discord releases
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  post:
+    if: ${{ !github.event.release.prerelease && !github.event.release.draft && github.event.release.body != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASES_WEBHOOK }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+          NAME: ${{ github.event.release.name }}
+          BODY: ${{ github.event.release.body }}
+          LINK: ${{ github.event.release.html_url }}
+          AUTHOR: ${{ github.event.sender.login }}
+          AVATAR: ${{ github.event.sender.avatar_url }}
+        run: |
+          # a text of only spaces counts as no notes
+          if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
+            echo "no release notes, not posted"; exit 0
+          fi
+          # jq builds the JSON so quotes in the notes cannot break it; Discord takes 4096 characters
+          jq -n '{username: "GitHub", embeds: [{
+              title: ("[" + env.REPO + "] " + (if env.NAME == "" then env.TAG else env.NAME end))[0:256],
+              url: env.LINK,
+              description: (if (env.BODY | length) > 3900 then env.BODY[0:3900] + "\n\n(more on GitHub)" else env.BODY end),
+              color: 38912,
+              author: {name: env.AUTHOR, icon_url: env.AVATAR}}]}' \
+          | curl -sf -H "Content-Type: application/json" -d @- "$WEBHOOK"
