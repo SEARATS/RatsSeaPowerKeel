@@ -208,6 +208,26 @@ internal static class CrashText
         return search;
     }
 
+    // Unity stops the game with a breakpoint (0x80000003) when an allocation fails. The frame on top is whatever asked for memory
+    // at that moment (hub group 43: Topo held after its texture upload hit the limit), so with the game's log showing the failed
+    // allocation such a crash names no mod and no pack, like the object search above.
+    private const string BreakCode = "0x80000003";
+    private static readonly string[] OutOfMemoryMarks = { "Could not allocate memory", "out of memory", "Failed to allocate" };
+    private const int OutOfMemoryTail = 200000;
+
+    /// <summary>The catcher saw Unity's breakpoint and the game's log shows a failed allocation before it.</summary>
+    public static bool OutOfMemory(string block, string playerLog)
+    {
+        string line = CrashLine(block);
+        if (line == null || line.IndexOf(BreakCode, StringComparison.Ordinal) < 0)
+            return false;
+        string text = ReadAll(playerLog);
+        if (string.IsNullOrEmpty(text))
+            return false;
+        string tail = text.Length > OutOfMemoryTail ? text.Substring(text.Length - OutOfMemoryTail) : text;
+        return OutOfMemoryMarks.Any(m => tail.IndexOf(m, StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
     /// <summary>
     /// The code a frame names, without its address, "at ", "(Mono JIT code)" and "(wrapper ...)" parts:
     /// "0x1 (Mono JIT code) (wrapper managed-to-native) UnityEngine.Object:FindObjectsOfType (...)" gives "UnityEngine.Object:FindObjectsOfType (...)".

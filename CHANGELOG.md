@@ -4,6 +4,8 @@
 
 Merged since 0.8.0, ships with the next release ([how releases work](docs/community/releases.md)): start early, the game waits only for blocking mods; the report groups plugins by mod; runtime activity diagnostics; recover from broken mod starts
 
+- **Out of memory blames no mod**: a crash with Unity's breakpoint (0x80000003) after the game logged a failed memory allocation holds no mod and says the game ran out of memory
+  - why: the mod on top of the stack only asked for memory at that moment; Keel held Topographic Map that way (crash group 43)
 - **Compat packs** ([for mod authors](docs/for-mod-authors.md#compat-packs)): a mod can declare code that looks at every DLL before Keel loads it, keeps DLLs out with a reason, or hands Keel an adapted copy of a DLL it claimed by SHA-256
   - why: a pack can keep other authors' mods working on a new game build without touching their files
   - runs only when the player trusts that exact file: a game message box asks before the mods start (Trust, Play without, Later), also **Trust** in the report; stored in `Loading.TrustedCompatPacks`; an update of the compat pack asks again
