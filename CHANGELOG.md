@@ -8,6 +8,7 @@
 
 ### Under the hood
 
+- **Design and roadmap for a proposed Sea Power performance analyzer** ([development specification](docs/performance-analyzer-design.md))
 - **Release check result stays in the Actions run**: it no longer writes a block into the release notes; a release text says what changed
 - **#releases posts only the notes** (no install steps or checksum table) and can post a release again by hand
 
