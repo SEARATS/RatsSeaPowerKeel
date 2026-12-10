@@ -16,6 +16,18 @@ Keel installs in three ways. Each one ends the same: a starter file in `BepInEx\
 - No internet on that PC: put `BepInEx_win_x64_5.4.23.2.zip` from that page next to `KeelSetup.exe`.
 - It is not signed yet, so Windows may say "unknown publisher".
 
+### Command line
+
+Run the same Workshop executable with an argument to skip the window. From PowerShell, pipe it to Out-Host to wait for this Windows GUI executable and see its output.
+
+```powershell
+.\KeelSetup.exe status | Out-Host
+.\KeelSetup.exe install --game-dir 'D:\SteamLibrary\steamapps\common\Sea Power' | Out-Host
+.\KeelSetup.exe restore | Out-Host
+```
+
+Each command searches the Steam libraries unless you pass `--game-dir`. Close the game before install or restore. Status only reads the installation. Exit codes are 0 for success, 1 for a setup error and 2 for invalid arguments. Use `--help` for the syntax.
+
 ## By hand (no setup program)
 
 The same result as the setup, without running any `.exe`:

@@ -4,6 +4,8 @@
 
 ### For players
 
+- KeelSetup accepts install, status and restore commands for unattended setup.
+
 ### For mod authors
 
 ### Under the hood
