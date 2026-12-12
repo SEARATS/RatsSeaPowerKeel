@@ -53,6 +53,14 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
 
   ![Keel as the interface: adapters at every call, the compat pack slot before loading](pictures/keel-interface.png)
 
+- [ ] Keel Sound: the game's whole sound behind one interface, for every sound mod ([Keel Sound](../sound.md))
+  - every sound by name (units, weapons, effects, environment, voice, music, interface), the same verbs on each: observe,
+    replace, mute, shape, layer, take over
+  - services: buses with their own sliders, the game's state, clips, playing, one speech net, game events
+  - stage 1: the names, the services and observe on every sound
+  - stage 2: voice lines and radio sequences (speech net, take over, replace); R.A.T.S. Radio Net moves onto it
+  - stage 3: units, weapons, effects, environment (replace, mute, shape, layer, take over); sound overhauls such as VOPSound
+  - stage 4: music, interface, video; Keel extras (music from mod folders)
 - [ ] One shared settings page for all mods in the game's Options ; agm-114's settings and UI prototypes from his own mod are the starting point
 - [ ] Shared UI bar and hotkey manager 
   - one small toolbar with an icon per mod (set by the mod) that opens that mod's window

@@ -4,12 +4,25 @@
 
 ### For players
 
+- **Keel's Options tab shows a Sound section** with one slider per sound bus a mod adds (none until a mod uses Keel Sound)
+
 ### For mod authors
+
+- **Keel Sound, level 1** (`SeaPowerKeel.Sound.dll` next to Keel, [docs/sound.md](docs/sound.md)): the game's whole sound by name
+  - 45 sound points (units, weapons, effects, environment, weather, voice, radio, music, interface, video): observe when each starts, changes and stops
+  - 28 game events (alerts, orders, air operations, weapons, hits, threats, fire, flooding, repair, loss)
+  - buses with their own slider, the game's sound state, one shared clip cache, playing a clip at a place or on a unit
+  - why: sound mods each patched the game on their own; one interface lets them work side by side and survive game updates
+  - costs nothing until a mod asks: game parts are hooked only for the names a mod observes
+  - replace, mute, shape, layer and take over follow in stages 2 to 4
 
 ### Under the hood
 
 - **Release check result stays in the Actions run**: it no longer writes a block into the release notes; a release text says what changed
 - **#releases posts only the notes** (no install steps or checksum table) and can post a release again by hand
+- **Keel parts**: Keel loads DLLs next to it (Keel Sound first) before any mod; a missing or failing part is a note in the report, Keel runs on
+- **Offline check `--soundcheck`**: every game part Keel Sound hooks or reads, looked up in a game build's `Managed` folder
+- **Unity references** for builds and CI include the audio and web request modules (Keel Sound needs them)
 
 ## 0.9.0 - 2026-12-03 - just Keel, compat packs, startup prep, start early, Options tab
 
