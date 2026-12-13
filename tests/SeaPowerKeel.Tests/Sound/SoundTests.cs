@@ -5,6 +5,7 @@ using SeaPowerKeel.Sound;
 using SeaPowerKeel.Sound.Clips;
 using SeaPowerKeel.Sound.Game;
 using SeaPowerKeel.Sound.Observing;
+using SeaPowerKeel.Sound.Playing;
 using Xunit;
 
 namespace SeaPowerKeel.Tests.Sound;
@@ -205,5 +206,146 @@ public class HoldTests
         Assert.Equal(0, hold.Step(false, 5.9f));
         Assert.Equal(-1, hold.Step(false, 6f));
         Assert.Equal(0, hold.Step(false, 10f));
+    }
+}
+
+public class VerbTests
+{
+    [Theory]
+    [InlineData("unit.vessel.engine", SoundVerb.TakeOver, true)]
+    [InlineData("effect.explosion-large", SoundVerb.Replace, true)]
+    [InlineData("effect", SoundVerb.TakeOver, false)]
+    [InlineData("weather.rain", SoundVerb.Layer, true)]
+    [InlineData("weather.rain", SoundVerb.Replace, false)]
+    [InlineData("voice.line", SoundVerb.TakeOver, true)]
+    [InlineData("voice.line", SoundVerb.Shape, false)]
+    [InlineData("music.track", SoundVerb.Layer, false)]
+    [InlineData("ui.sensor-filter", SoundVerb.Mute, true)]
+    [InlineData("video.tutorial", SoundVerb.Mute, false)]
+    public void Each_point_names_the_verbs_it_takes(string name, SoundVerb verb, bool takes)
+    {
+        Assert.Equal(takes, Array.IndexOf(SoundPoints.Find(name).Verbs, verb) >= 0);
+    }
+
+    [Fact]
+    public void Every_point_can_be_observed()
+    {
+        Assert.All(SoundPoints.All, p => Assert.Contains(SoundVerb.Observe, p.Verbs));
+    }
+
+    [Theory]
+    [InlineData("unit", SoundVerb.TakeOver, true)]
+    [InlineData("*", SoundVerb.Layer, true)]
+    [InlineData("video", SoundVerb.Replace, false)]
+    [InlineData("weather", SoundVerb.Replace, true)]
+    public void A_pattern_reaches_a_verb_when_one_point_below_takes_it(string pattern, SoundVerb verb, bool covers)
+    {
+        Assert.Equal(covers, SoundPoints.Covers(pattern, verb));
+    }
+}
+
+// A sound event holds Unity types the tests cannot load: the rules here look at strings.
+public class RuleTests
+{
+    [Fact]
+    public void The_first_answer_wins_and_no_answer_passes_on()
+    {
+        var rules = new Rules<string, string>(_ => { });
+        rules.Add("unit", _ => null, "a");
+        rules.Add("unit.vessel", _ => "b", "b");
+        rules.Add("*", _ => "c", "c");
+
+        Assert.Equal("b", rules.First("unit.vessel.engine", null));
+        Assert.Equal("c", rules.First("music.track", null));
+    }
+
+    [Fact]
+    public void A_rule_that_throws_is_skipped_and_counted()
+    {
+        var warnings = new List<string>();
+        var rules = new Rules<string, bool>(warnings.Add);
+        rules.Add("*", _ => throw new InvalidOperationException("boom"), "bad");
+        rules.Add("*", _ => true, "good");
+
+        Assert.True(rules.First("voice.line", null));
+        Assert.True(rules.First("voice.line", null));
+        Assert.Single(warnings);
+        Assert.Contains("bad: * (2 errors)", rules.Describe());
+    }
+
+    [Fact]
+    public void A_disposed_rule_tells_and_stops()
+    {
+        int removed = 0;
+        var rules = new Rules<string, bool>(_ => { });
+        rules.Wire(_ => { }, () => removed++);
+        IDisposable mute = rules.Add("effect", _ => true, "m");
+
+        mute.Dispose();
+
+        Assert.Equal(1, removed);
+        Assert.False(rules.Wants("effect.explosion-large"));
+    }
+}
+
+public class SpeechQueueTests
+{
+    [Fact]
+    public void The_most_urgent_speaks_first_then_the_oldest()
+    {
+        var q = new SpeechQueue<string>();
+        q.Add("report", 5, 0f, 0f, null, false);
+        q.Add("alarm", 1, 1f, 0f, null, false);
+        q.Add("report2", 5, 2f, 0f, null, false);
+
+        Assert.Equal("alarm", q.Next(_ => true));
+        Assert.Equal("report", q.Next(_ => true));
+        Assert.Equal("report2", q.Next(_ => true));
+        Assert.Null(q.Next(_ => true));
+    }
+
+    [Fact]
+    public void A_newer_line_with_the_same_key_takes_the_old_ones_place()
+    {
+        var q = new SpeechQueue<string>();
+        q.Add("range 10", 5, 0f, 0f, "range", false);
+
+        Assert.Equal("range 10", q.Add("range 8", 5, 1f, 0f, "range", false));
+        Assert.Equal(1, q.Count);
+        Assert.Equal("range 8", q.Next(_ => true));
+    }
+
+    [Fact]
+    public void Old_news_is_dropped()
+    {
+        var q = new SpeechQueue<string>();
+        q.Add("old", 5, 0f, 10f, null, false);
+        q.Add("forever", 5, 0f, 0f, null, false);
+
+        Assert.Empty(q.DropStale(10f));
+        Assert.Equal(new[] { "old" }, q.DropStale(10.5f));
+        Assert.Equal(1, q.Count);
+    }
+
+    [Fact]
+    public void Only_a_more_urgent_cut_in_line_cuts()
+    {
+        var q = new SpeechQueue<string>();
+        q.Add("urgent but polite", 1, 0f, 0f, null, false);
+        Assert.False(q.Cuts(5));
+        q.Add("missile", 1, 0f, 0f, null, true);
+        Assert.True(q.Cuts(5));
+        Assert.False(q.Cuts(1));
+    }
+
+    [Fact]
+    public void A_line_not_ready_waits_while_others_go()
+    {
+        var q = new SpeechQueue<string>();
+        q.Add("waits for the game", 1, 0f, 0f, null, false);
+        q.Add("goes now", 5, 0f, 0f, null, false);
+
+        Assert.Equal("goes now", q.Next(v => v == "goes now"));
+        Assert.Equal(1, q.Count);
     }
 }

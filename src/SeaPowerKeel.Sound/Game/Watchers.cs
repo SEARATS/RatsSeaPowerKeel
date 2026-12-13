@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using SeaPowerKeel.Sound.Observing;
 using UnityEngine;
 
 namespace SeaPowerKeel.Sound.Game;
@@ -32,7 +33,7 @@ internal abstract class Watcher
 
     public abstract void Tick();
 
-    public bool Wanted() => Serves.Any(s => KeelSound.Sounds.WantsBranch(s));
+    public bool Wanted() => Serves.Any(s => KeelSound.Sounds.WantsBranch(s) || SoundRules.AnyBranch(s));
 
     protected static string Lacks(params (string type, string member)[] needs)
     {
@@ -167,40 +168,6 @@ internal sealed class VoiceWatcher : Watcher
         Vector3 at = speaker != null ? speaker.transform.position : KeelSound.State.Listener != null ? KeelSound.State.Listener.position : Vector3.zero;
         SourceRegistry.Raise(tag, kind, source, source != null ? source.clip : null, at);
     }
-}
-
-/// <summary>A mission's radio sequence, one message at a time (the player's own source, 2D, on the Voice group).</summary>
-internal sealed class RadioWatcher : Watcher
-{
-    private const string Type = "SeaPower.RadioSequencePlayer";
-    private object sequence;
-    private int message = -1;
-
-    public override string[] Serves { get; } = { SoundPoints.RadioSequence };
-
-    protected override string Check() => Lacks((Type, "_active"), (Type, "_messageIndex"), (Type, "_source"), (Type, "_audioPaused"),
-        ("SeaPower.RadioSequenceData", "Name"));
-
-    public override void Tick()
-    {
-        object radio = Manager(Type);
-        AudioSource source = GameTypes.Source(radio, "_source");
-        object active = GameTypes.Member(radio, "_active");
-        bool on = active != null && source != null && (source.isPlaying || GameTypes.Member(radio, "_audioPaused") is true);
-        int index = on && GameTypes.Member(radio, "_messageIndex") is int i ? i : -1;
-        if (on == (sequence != null) && active == sequence && index == message)
-            return;
-        if (sequence != null)
-            Send(sequence, SoundEventKind.Stopped, source);
-        sequence = on ? active : null;
-        message = index;
-        if (sequence != null)
-            Send(sequence, SoundEventKind.Started, source);
-    }
-
-    private static void Send(object sequence, SoundEventKind kind, AudioSource source) =>
-        SourceRegistry.Raise(new SourceTag(SoundPoints.RadioSequence, null, GameBus.Voice, GameTypes.Member(sequence, "Name") as string), kind,
-            source, source != null ? source.clip : null, KeelSound.State.Listener != null ? KeelSound.State.Listener.position : Vector3.zero);
 }
 
 /// <summary>Reads the game's state for <see cref="SoundState"/> and reports each change.</summary>

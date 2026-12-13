@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SeaPowerKeel.Sound.Observing;
 using UnityEngine;
 
 namespace SeaPowerKeel.Sound.Game;
 
 /// <summary>
-/// The hooks outside the 3D world's sound: queued voice lines, music tracks, the screens' sounds, the tutorial video and the
-/// game's volume sliders. The playing and stopping of voice and radio lines is read by watchers (Watchers.cs).
+/// The hooks outside the 3D world's sound: music tracks, the screens' sounds, the tutorial video and the game's volume
+/// sliders. Voice lines and radio sequences: VoiceHooks.cs.
 /// </summary>
 internal static class ScreenHooks
 {
@@ -19,11 +20,10 @@ internal static class ScreenHooks
     public static IEnumerable<Hook> Hooks()
     {
         Type me = typeof(ScreenHooks);
-        yield return new Hook("SeaPower.VoiceMessage", "QueueTransmission", null, me, nameof(Queued), null, new[] { SoundPoints.VoiceLine });
         yield return new Hook("SeaPower.MusicManager", "CreateAudioSource", null, me, null, nameof(TrackMade), new[] { SoundPoints.Music }, AdoptMusic);
         yield return new Hook("SeaPower.RichMissionMessages", "CreateNavalMessageTeletypeAudioSource", Array.Empty<string>(), me, null, nameof(TeletypeMade),
             new[] { SoundPoints.Teletype });
-        yield return new Hook("FullscreenShaderToggleCycle", "CycleMaterial", Array.Empty<string>(), me, null, nameof(FilterSwitched), new[] { SoundPoints.SensorFilter });
+        yield return new Hook("FullscreenShaderToggleCycle", "CycleMaterial", Array.Empty<string>(), me, nameof(FilterSwitching), nameof(FilterSwitched), new[] { SoundPoints.SensorFilter });
         yield return new Hook("SeapowerUI.ViewModels.EffectsTabViewModel", "Audition", new[] { "System.String" }, me, null, nameof(Auditioned),
             new[] { SoundPoints.EditorAudition });
         yield return new Hook("SeapowerUI.TutorialMenuView", "OnMouseDownPlayMedia", null, me, null, nameof(VideoPlays), new[] { SoundPoints.TutorialVideo });
@@ -31,14 +31,6 @@ internal static class ScreenHooks
             yield return new Hook("SeapowerUI.TutorialMenuView", stop, null, me, null, nameof(VideoStops), new[] { SoundPoints.TutorialVideo });
         yield return new Hook("SeaPower.OptionsManager", "ApplyOptions", Array.Empty<string>(), me, null, nameof(VolumesApplied), new[] { Buses });
     }
-
-    // QueueTransmission(string key, ObjectBase speaker, string nation, List<VoiceClipData> clips): the game may still drop it.
-    private static void Queued(object[] __args) => WeaponHooks.Guard("voice", () =>
-    {
-        Component speaker = __args[1] as Component;
-        SourceRegistry.Raise(new SourceTag(SoundPoints.VoiceLine, speaker, GameBus.Voice, __args[0] as string), SoundEventKind.Queued, null, null,
-            speaker != null ? speaker.transform.position : Vector3.zero);
-    });
 
     // CreateAudioSource(MusicClipData data, bool loop) adds a new source and fades it in over the one before.
     private static void TrackMade(object __instance, object[] __args) => WeaponHooks.Guard("music", () =>
@@ -57,11 +49,34 @@ internal static class ScreenHooks
     private static void TeletypeMade(AudioSource __result) =>
         SoundHost.Registry.AddOnce(__result, new SourceTag(SoundPoints.Teletype, null, GameBus.Effects));
 
-    // The click is a PlayOneShot on the camera's source, which isPlaying does not show: it is reported as started only.
-    private static void FilterSwitched(object __instance) => WeaponHooks.Guard("sensor filter", () =>
+    private static AudioClip silence;
+
+    /// <summary>A clip of nothing, for a mod that mutes a sound the game plays as a one-shot.</summary>
+    private static AudioClip Silence => silence != null ? silence : silence = AudioClip.Create("Keel Sound silence", 256, 1, 44100, false);
+
+    // The click is a PlayOneShot of switchSound on the camera's source: a mod's clip (or silence) goes into the field for the call.
+    private static void FilterSwitching(object __instance, out AudioClip __state)
+    {
+        __state = null;
+        const string name = SoundPoints.SensorFilter;
+        if (!SoundRules.Any(name) || GameTypes.Member(__instance, "switchSound") is not AudioClip click)
+            return;
+        SoundEvent sound = SourceRegistry.Sound(new SourceTag(name, null, GameBus.Master), SoundEventKind.Started, null, click);
+        AudioClip use = SoundRules.Takes(name, SoundVerb.Mute) && SoundRules.Mute.First(name, sound) ? Silence
+            : SoundRules.Takes(name, SoundVerb.Replace) ? SoundRules.Replace.First(name, sound) : null;
+        if (use == null)
+            return;
+        __state = click;
+        GameTypes.Field(__instance.GetType(), "switchSound")?.SetValue(__instance, use);
+    }
+
+    // isPlaying does not show a one-shot: the click is reported as started only.
+    private static void FilterSwitched(object __instance, AudioClip __state) => WeaponHooks.Guard("sensor filter", () =>
     {
         AudioSource source = GameTypes.Source(__instance, "audioSource");
         AudioClip click = GameTypes.Member(__instance, "switchSound") as AudioClip;
+        if (__state != null)
+            GameTypes.Field(__instance.GetType(), "switchSound")?.SetValue(__instance, __state);
         if (source != null && click != null)
             SourceRegistry.Raise(new SourceTag(SoundPoints.SensorFilter, null, GameBus.Master), SoundEventKind.Started, source, click, source.transform.position);
     });

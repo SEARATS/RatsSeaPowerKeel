@@ -57,10 +57,12 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
   - every sound by name (units, weapons, effects, environment, voice, music, interface), the same verbs on each: observe,
     replace, mute, shape, layer, take over
   - services: buses with their own sliders, the game's state, clips, playing, one speech net, game events
-  - stage 1: the names, the services and observe on every sound
-  - stage 2: voice lines and radio sequences (speech net, take over, replace); R.A.T.S. Radio Net moves onto it
-  - stage 3: units, weapons, effects, environment (replace, mute, shape, layer, take over); sound overhauls such as VOPSound
-  - stage 4: music, interface, video; Keel extras (music from mod folders)
+  - stages 1 to 4 built on branch `keel-sound-stage1` (not released, not run in the game yet):
+    - stage 1: the names, the services and observe on every sound
+    - stage 2: voice lines and radio sequences (speech net, take over, replace); R.A.T.S. Radio Net moves onto it
+    - stage 3: units, weapons, effects, environment (replace, mute, shape, layer, take over); sound overhauls such as VOPSound
+    - stage 4: music, interface, video
+  - later: Keel extras a player switches on (music from mod folders)
 - [ ] One shared settings page for all mods in the game's Options ; agm-114's settings and UI prototypes from his own mod are the starting point
 - [ ] Shared UI bar and hotkey manager 
   - one small toolbar with an icon per mod (set by the mod) that opens that mod's window

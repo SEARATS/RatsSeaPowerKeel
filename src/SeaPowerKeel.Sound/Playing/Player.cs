@@ -40,6 +40,13 @@ internal sealed class Player(Transform host)
             v.Apply();
     }
 
+    /// <summary>Every playing sound takes its volume again (the speech net started or ended: ducking).</summary>
+    public void ApplyAll()
+    {
+        foreach (Voice v in busy)
+            v.Apply();
+    }
+
     public bool Plays(AudioClip clip) => busy.Any(v => v.Source.clip == clip);
 
     public IEnumerable<string> Owners() => busy.Where(v => v.Handle != null).GroupBy(v => v.Handle.Owner).Select(g => $"{g.Key}: {g.Count()}");

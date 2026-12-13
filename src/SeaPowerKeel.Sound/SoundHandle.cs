@@ -23,6 +23,9 @@ public sealed class SoundHandle
 
     internal Voice Voice;
 
+    /// <summary>A clip of the speech net: the one sound the other buses duck for.</summary>
+    internal bool Speech;
+
     /// <summary>True from <see cref="KeelSound.Play"/> until it ends or is stopped (also while it waits for its sound to arrive).</summary>
     public bool Playing => Voice != null;
 

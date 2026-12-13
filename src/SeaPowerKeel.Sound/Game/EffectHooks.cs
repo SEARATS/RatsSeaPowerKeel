@@ -29,7 +29,7 @@ internal static class EffectHooks
         yield return new Hook("SeaPower.EffectsManager", "SpawnEffectObject",
             new[] { "UnityEngine.GameObject", "UnityEngine.Vector3", "UnityEngine.Quaternion", "UnityEngine.Transform", "System.Boolean" }, me, null, nameof(Spawned), copies);
         yield return new Hook("SeaPower.PlaySoundDistanceBased", "Play", new[] { "UnityEngine.AudioSource", "System.Double", "UnityEngine.Audio.AudioMixerGroup", "System.Boolean" },
-            me, null, nameof(Copied), copies);
+            me, nameof(Choosing), nameof(Copied), copies);
         yield return new Hook("SeaPower.EffectsManager", "PlayWorldSound", new[] { "UnityEngine.AudioSource" }, me, null, nameof(PlayedInPlace), copies);
     }
 
@@ -76,14 +76,35 @@ internal static class EffectHooks
                 SoundHost.Registry.AddOnce(s, TagFor(s, GameBus.Effects));
     });
 
+    // A mod's clip goes into the source the game copies, for the call: the copy then carries it with the game's own arrival
+    // delay (swapping it on the copy later would restart it and lose the delay).
+    private static void Choosing(object[] __args, out AudioClip __state)
+    {
+        __state = null;
+        if (__args[0] is not AudioSource source || source == null || source.clip == null)
+            return;
+        SourceTag tag = TagFor(source, GameBus.Effects);
+        if (!SoundRules.Replace.Wants(tag.Name) || !SoundRules.Takes(tag.Name, SoundVerb.Replace))
+            return;
+        AudioClip use = SoundRules.Replace.First(tag.Name, SourceRegistry.Sound(tag, SoundEventKind.Started, source, source.clip, source.transform.position));
+        if (use == null || use == source.clip)
+            return;
+        __state = source.clip;
+        source.clip = use;
+    }
+
     // Play(AudioSource source, double emissionTime, AudioMixerGroup mixer, bool loop) returns the game's SoundEvent, whose Near
     // and Far sources play the copy once it has travelled to the listener.
-    private static void Copied(object __result, object[] __args) => WeaponHooks.Guard("effect", () =>
+    private static void Copied(object __result, object[] __args, AudioClip __state) => WeaponHooks.Guard("effect", () =>
     {
-        if (__result == null || __args[0] is not AudioSource source)
+        if (__args[0] is not AudioSource source)
+            return;
+        if (__state != null)
+            source.clip = __state;
+        if (__result == null)
             return;
         SourceTag tag = TagFor(source, GameMixer.BusOf(__args[2] as UnityEngine.Audio.AudioMixerGroup));
-        SoundHost.Registry.AddOnce(GameTypes.Source(__result, "Near"), tag);
+        SoundHost.Registry.AddOnce(GameTypes.Source(__result, "Near"), tag, __state);
         AudioSource far = GameTypes.Source(__result, "Far");
         if (far != null && far.clip != null)
             SoundHost.Registry.AddOnce(far, new SourceTag(SoundPoints.EffectFar, tag.Unit, tag.Bus, far.clip.name));

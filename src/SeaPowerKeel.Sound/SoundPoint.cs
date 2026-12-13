@@ -8,8 +8,9 @@ namespace SeaPowerKeel.Sound;
 /// </summary>
 public sealed class SoundPoint
 {
-    internal SoundPoint(string name, SoundDomain domain, bool family = false)
+    internal SoundPoint(string name, SoundDomain domain, SoundVerb[] verbs, bool family = false)
     {
+        Verbs = verbs;
         Name = name;
         Domain = domain;
         Family = family;
@@ -33,7 +34,10 @@ public sealed class SoundPoint
     public string Unavailable { get; internal set; }
 
     /// <summary>True when this Keel offers the verb for this point and the point is available.</summary>
-    public bool Supports(SoundVerb verb) => Available && Array.IndexOf(SoundPoints.VerbsOf(Domain), verb) >= 0;
+    public bool Supports(SoundVerb verb) => Available && Array.IndexOf(Verbs, verb) >= 0;
+
+    /// <summary>The verbs this Keel offers here, on a game build that has the point.</summary>
+    public SoundVerb[] Verbs { get; }
 
     public override string ToString() => Name;
 }
