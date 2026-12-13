@@ -16,6 +16,7 @@
   - costs nothing until a mod asks: game parts are hooked only for the names a mod observes
   - replace, mute, shape, layer and take over the game's sounds, per point as far as the game lets Keel reach them
   - one speech net for every spoken line: priority, cut-in, stale lines, repeats, ducking of mod buses
+  - speech channels, each with its own side (left, right, middle) and its own number of voices at once
   - voice lines and radio sequences: replace their clips, mute them, or take them over and speak them yourself
 
 ### Under the hood

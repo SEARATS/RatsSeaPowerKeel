@@ -72,8 +72,8 @@ internal sealed class SpeechQueue<T> where T : class
         return best.Value;
     }
 
-    /// <summary>True when a waiting line may cut in on one on air: it says so and is more urgent.</summary>
-    public bool Cuts(int onAirPriority) => items.Any(i => i.CutIn && i.Priority < onAirPriority);
+    /// <summary>True when a waiting line of those <paramref name="mine"/> picks (one channel) may cut in: it says so and is more urgent.</summary>
+    public bool Cuts(int onAirPriority, Func<T, bool> mine) => items.Any(i => i.CutIn && i.Priority < onAirPriority && mine(i.Value));
 
     public bool Remove(T value) => items.RemoveAll(i => i.Value == value) > 0;
 }

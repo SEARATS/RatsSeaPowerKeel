@@ -45,8 +45,14 @@ public sealed class SpeechLine
     public SoundBus ModBus;
     public float Volume = 1f;
 
-    /// <summary>Left (-1) to right (1) for a line without a place.</summary>
+    /// <summary>Left (-1) to right (1) for a line without a place, added to its channel's side.</summary>
     public float Pan;
+
+    /// <summary>The channel it goes on (<see cref="SpeechNet.Channel"/>), or null for the net's main channel.</summary>
+    public string Channel;
+
+    /// <summary>Seconds of quiet after its last clip, still on air: nothing else starts on its channel before (radio etiquette).</summary>
+    public float PauseAfter;
 
     /// <summary>What it says, for the report and logs.</summary>
     public string Text;
@@ -82,6 +88,28 @@ public sealed class SpeechHandle
     internal int Next;            // the clip to play next
     internal float NextAt;        // not before this (a gap)
     internal SoundHandle Sound;   // the clip on air
+    private float volume = 1f;
+
+    /// <summary>Times the line's volume, also while it is on air (a mod's volume slider moved).</summary>
+    public float Volume
+    {
+        get => volume;
+        set
+        {
+            volume = Math.Max(0f, value);
+            if (Sound != null)
+                Sound.Volume = Line.Volume * volume;
+        }
+    }
+
+    /// <summary>Called once when it goes on air.</summary>
+    public event Action<SpeechHandle> OnAir;
+
+    internal void Aired()
+    {
+        State = SpeechState.Speaking;
+        OnAir?.Invoke(this);
+    }
 
     /// <summary>True once it was spoken, dropped, cut or taken back.</summary>
     public bool Done => State > SpeechState.Speaking;
@@ -100,28 +128,71 @@ public sealed class SpeechHandle
 }
 
 /// <summary>
-/// One net for everything spoken: the game's voice lines and radio sequences and every mod's lines. One line is on air at a
-/// time; the most urgent waits first; mod buses with <see cref="SoundBus.Duck"/> get quieter while a line is on air. The game's
-/// own lines are not held back (a mod that wants them on its net takes them over: <see cref="KeelSound.TakeOver"/> on
-/// <see cref="SoundPoints.VoiceLine"/>); a mod's line waits for them unless it says otherwise.
+/// A channel of the speech net: its own side in the stereo picture and its own number of lines on air at once (a radio net on
+/// the left, the intercom on the right). A cut-in line cuts only on its own channel.
+/// </summary>
+public sealed class SpeechChannel
+{
+    internal SpeechChannel(string id) => Id = id;
+
+    public string Id { get; }
+
+    /// <summary>Left (-1) to right (1): where its lines sound, for lines without a place.</summary>
+    public float Pan { get; internal set; }
+
+    /// <summary>Lines on air at once on this channel (1 to 8).</summary>
+    public int Lines { get; internal set; } = 1;
+
+    public override string ToString() => Lines > 1 ? $"{Id} (pan {Pan:0.##}, {Lines} lines)" : $"{Id} (pan {Pan:0.##})";
+}
+
+/// <summary>
+/// One net for everything spoken: the game's voice lines and radio sequences and every mod's lines. Lines go on channels
+/// (<see cref="Channel"/>; the main one if a line names none), each with its side and its number of lines on air at once; one
+/// speaker is never on air twice; the most urgent waits first; mod buses with <see cref="SoundBus.Duck"/> get quieter while a line
+/// is on air. The game's own lines are not held back (a mod that wants them on its net takes them over:
+/// <see cref="KeelSound.TakeOver"/> on <see cref="SoundPoints.VoiceLine"/>); a mod's line waits for them unless it says otherwise.
 /// </summary>
 public sealed class SpeechNet
 {
+    /// <summary>The channel of lines that name none: in the middle, one line at a time.</summary>
+    public const string Main = "main";
+
+    private const int MostLines = 8;
+
     private readonly SpeechQueue<SpeechHandle> queue = new();
+    private readonly List<SpeechHandle> onAir = new();
+    private readonly Dictionary<string, SpeechChannel> channels = new(StringComparer.OrdinalIgnoreCase) { [Main] = new SpeechChannel(Main) };
     private readonly Action<string> warn;
-    private SpeechHandle onAir;
     private bool gameSpeaking;
 
     internal SpeechNet(Action<string> warn) => this.warn = warn;
 
     /// <summary>A mod's line is on air.</summary>
-    public bool Speaking => onAir != null;
+    public bool Speaking => onAir.Count > 0;
 
     /// <summary>The game speaks one of its own voice lines or plays a radio sequence (read while mod lines wait).</summary>
     public bool GameSpeaking => gameSpeaking;
 
     /// <summary>Lines waiting.</summary>
     public int Waiting => queue.Count;
+
+    public IReadOnlyCollection<SpeechChannel> Channels => channels.Values;
+
+    /// <summary>
+    /// Makes a channel or sets it anew: <paramref name="pan"/> left (-1) to right (1), <paramref name="lines"/> on air at once
+    /// (1 to 8). Channels are shared by id: name yours after your mod (<c>radionet.left</c>); <see cref="Main"/> can be set too.
+    /// </summary>
+    public SpeechChannel Channel(string id, float pan = 0f, int lines = 1)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException("A channel needs an id.", nameof(id));
+        if (!channels.TryGetValue(id, out SpeechChannel c))
+            channels[id] = c = new SpeechChannel(id.Trim());
+        c.Pan = Math.Max(-1f, Math.Min(1f, pan));
+        c.Lines = Math.Max(1, Math.Min(MostLines, lines));
+        return c;
+    }
 
     /// <summary>Puts a line on the net. Returns null and logs why when it has no clip or Keel Sound is not running.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -149,10 +220,8 @@ public sealed class SpeechNet
     public void Clear()
     {
         string owner = KeelSound.Owner(Assembly.GetCallingAssembly());
-        foreach (SpeechHandle h in queue.Values.Where(h => h.Owner == owner).ToList())
+        foreach (SpeechHandle h in queue.Values.Concat(onAir).Where(h => h.Owner == owner).ToList())
             Finish(h, SpeechState.Cancelled);
-        if (onAir != null && onAir.Owner == owner)
-            Finish(onAir, SpeechState.Cancelled);
     }
 
     internal void Finish(SpeechHandle h, SpeechState state)
@@ -160,37 +229,63 @@ public sealed class SpeechNet
         if (h.Done)
             return;
         queue.Remove(h);
-        if (h == onAir)
+        if (onAir.Remove(h))
         {
-            onAir = null;
             h.Sound?.Stop();
-            SoundHost.Current?.Player.ApplyAll();     // the ducked buses come back
+            if (onAir.Count == 0)
+                SoundHost.Current?.Player.ApplyAll();     // the ducked buses come back
         }
         h.Close(state);
     }
 
     internal void Tick(float now)
     {
-        if (onAir != null)
-            Advance(onAir, now);
+        foreach (SpeechHandle h in onAir.ToList())
+            Advance(h, now);
         if (queue.Count == 0)
             return;
         foreach (SpeechHandle stale in queue.DropStale(now))
             stale.Close(SpeechState.Dropped);
         gameSpeaking = ReadGame();
-        if (onAir != null && queue.Cuts(onAir.Line.Priority))
-            Finish(onAir, SpeechState.Cut);
-        if (onAir != null)
-            return;
-        SpeechHandle next = queue.Next(h => !h.Line.WaitForGame || !gameSpeaking);
-        if (next == null)
-            return;
-        onAir = next;
-        next.State = SpeechState.Speaking;
-        next.NextAt = now;
-        SoundHost.Current?.Player.ApplyAll();         // duck the other buses
-        Advance(next, now);
+        foreach (SpeechChannel c in channels.Values)
+            CutFor(c);
+        while (Start(now))
+        {
+        }
     }
+
+    // A full channel with a more urgent cut-in line waiting: its least urgent line on air makes room.
+    private void CutFor(SpeechChannel c)
+    {
+        List<SpeechHandle> on = onAir.Where(h => ChannelOf(h) == c).ToList();
+        if (on.Count < c.Lines)
+            return;
+        SpeechHandle least = on.OrderByDescending(h => h.Line.Priority).First();
+        if (queue.Cuts(least.Line.Priority, h => ChannelOf(h) == c))
+            Finish(least, SpeechState.Cut);
+    }
+
+    // One waiting line on air, if one may go: room on its channel, the game quiet (or it does not wait), its speaker not on air.
+    private bool Start(float now)
+    {
+        SpeechHandle next = queue.Next(h => (!h.Line.WaitForGame || !gameSpeaking) && Room(ChannelOf(h)) && !OnAirNow(h.Line.Speaker));
+        if (next == null)
+            return false;
+        onAir.Add(next);
+        next.NextAt = now;
+        next.Aired();
+        if (onAir.Count == 1)
+            SoundHost.Current?.Player.ApplyAll();     // duck the other buses
+        Advance(next, now);
+        return true;
+    }
+
+    private SpeechChannel ChannelOf(SpeechHandle h) =>
+        h.Line.Channel != null && channels.TryGetValue(h.Line.Channel, out SpeechChannel c) ? c : channels[Main];
+
+    private bool Room(SpeechChannel c) => onAir.Count(h => ChannelOf(h) == c) < c.Lines;
+
+    private bool OnAirNow(Component speaker) => speaker != null && onAir.Any(h => h.Line.Speaker == speaker);
 
     // The next clip once the one before ended and its gap passed; done after the last.
     private void Advance(SpeechHandle h, float now)
@@ -211,23 +306,29 @@ public sealed class SpeechNet
             h.NextAt = now + h.Line.Gap;
             return;
         }
+        if (h.Next == clips.Length && h.Line.PauseAfter > 0f)
+        {
+            h.Next++;
+            h.NextAt = now + h.Line.PauseAfter;
+            return;
+        }
         if (h.Next >= clips.Length)
         {
             Finish(h, SpeechState.Spoken);
             return;
         }
-        h.Sound = SoundHost.Current?.Play(Request(h.Line, clips[h.Next++]), h.Owner);
+        h.Sound = SoundHost.Current?.Play(Request(h.Line, clips[h.Next++], h.Volume, ChannelOf(h).Pan), h.Owner);
         if (h.Sound != null)
             h.Sound.Speech = true;
     }
 
-    private static SoundRequest Request(SpeechLine line, AudioClip clip) => new()
+    private static SoundRequest Request(SpeechLine line, AudioClip clip, float volume, float side) => new()
     {
         Clip = clip,
         Bus = line.Bus,
         ModBus = line.ModBus,
-        Volume = line.Volume,
-        Pan = line.Pan,
+        Volume = line.Volume * volume,
+        Pan = Math.Max(-1f, Math.Min(1f, side + line.Pan)),
         Follow = line.AtSpeaker && line.Speaker != null ? line.Speaker.transform : null,
     };
 
@@ -242,8 +343,10 @@ public sealed class SpeechNet
 
     internal IEnumerable<string> Describe()
     {
-        if (onAir != null)
-            yield return $"on air: {onAir.Owner}: {onAir.Line.Text ?? onAir.Line.Clips.FirstOrDefault(c => c != null)?.name}";
+        if (channels.Count > 1 || channels[Main].Lines > 1)
+            yield return "channels: " + string.Join(", ", channels.Values);
+        foreach (SpeechHandle h in onAir)
+            yield return $"on air ({ChannelOf(h).Id}): {h.Owner}: {h.Line.Text ?? h.Line.Clips.FirstOrDefault(c => c != null)?.name}";
         foreach (IGrouping<string, SpeechHandle> g in queue.Values.GroupBy(h => h.Owner))
             yield return $"waiting: {g.Key}: {g.Count()}";
     }
