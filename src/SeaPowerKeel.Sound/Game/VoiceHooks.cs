@@ -28,6 +28,7 @@ internal static class VoiceHooks
             me, nameof(Submitting), null, line);
         yield return new Hook(Voice, "AppendMessage", new[] { "System.String", "SeaPower.ObjectBase", "System.String", "System.Int32", "System.String" },
             me, nameof(Appending), null, line);
+        yield return new Hook("SeaPower.WeaponBase", "LaunchVoiceover", Array.Empty<string>(), me, nameof(LaunchIn), nameof(LaunchOut), line);
         yield return new Hook(Voice, "QueueTransmission", null, me, nameof(Queued), null, line)
         {
             Needs = new[] { ("SeaPower.VoiceClipData", "_clip"), ("SeaPower.VoiceClipData", "_resourcePath") },
@@ -38,6 +39,12 @@ internal static class VoiceHooks
             Needs = new[] { (Radio, "_source"), (Radio, "_active"), (Radio, "_messageIndex"), ("SeaPower.RadioSequenceData", "Name"), ("SeaPower.RadioMessageData", "Text") },
         };
     }
+
+    private static Component launching;     // the weapon whose launch call the game says right now
+
+    private static void LaunchIn(object __instance) => launching = __instance as Component;
+
+    private static void LaunchOut() => launching = null;
 
     // SubmitMessage(string clip, ObjectBase speaker, string nation, int number, string format, bool sequence, bool altitude):
     // every new line. False skips it: the game never queues it.
@@ -63,6 +70,7 @@ internal static class VoiceHooks
                 Sequence = !appended && a.Length > 5 && a[5] is true,
                 Altitude = !appended && a.Length > 6 && a[6] is true,
                 Frame = Time.frameCount,
+                Weapon = launching,
             };
             SourceTag tag = Tag(line, a[1] as Component);
             SoundEvent sound = SourceRegistry.Sound(tag, SoundEventKind.Queued, null, null);
@@ -94,7 +102,7 @@ internal static class VoiceHooks
     // it, or drop. The list is the game's fresh copy, so a clip a mod replaces is swapped in a copy of its definition.
     private static void Queued(object[] __args) => WeaponHooks.Guard("voice", () =>
     {
-        var line = new VoiceLine { Key = __args[0] as string, Nation = __args[2] as string, Frame = Time.frameCount };
+        var line = new VoiceLine { Key = __args[0] as string, Nation = __args[2] as string, Frame = Time.frameCount, Weapon = launching };
         SourceTag tag = Tag(line, __args[1] as Component);
         SourceRegistry.Raise(tag, SoundEventKind.Queued, null, null, Where(tag));
         if (SoundRules.Replace.Wants(SoundPoints.VoiceLine) && SoundRules.Takes(SoundPoints.VoiceLine, SoundVerb.Replace) && __args[3] is IList clips)

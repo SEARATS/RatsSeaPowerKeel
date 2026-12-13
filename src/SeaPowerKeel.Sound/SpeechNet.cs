@@ -24,6 +24,12 @@ public sealed class SpeechLine
     /// <summary>May stop a less urgent line that is on air (a missile warning over a routine report).</summary>
     public bool CutIn;
 
+    /// <summary>Never cut by a cut-in line, however urgent (a warning on air finishes).</summary>
+    public bool Shielded;
+
+    /// <summary>Plays on while the game is paused.</summary>
+    public bool ThroughPause;
+
     /// <summary>Seconds it may wait before it is dropped unspoken (old news); 0 = never.</summary>
     public float StaleAfter = 20f;
 
@@ -275,8 +281,8 @@ public sealed class SpeechNet
         List<SpeechHandle> on = onAir.Where(h => ChannelOf(h) == c).ToList();
         if (on.Count < c.Lines)
             return;
-        SpeechHandle least = on.OrderByDescending(h => h.Line.Priority).First();
-        if (queue.Cuts(least.Line.Priority, h => ChannelOf(h) == c))
+        SpeechHandle least = on.Where(h => !h.Line.Shielded).OrderByDescending(h => h.Line.Priority).FirstOrDefault();
+        if (least != null && queue.Cuts(least.Line.Priority, h => ChannelOf(h) == c))
             Finish(least, SpeechState.Cut);
     }
 
@@ -359,6 +365,7 @@ public sealed class SpeechNet
         ModBus = line.ModBus,
         Volume = line.Volume * volume,
         Pan = Math.Max(-1f, Math.Min(1f, side + line.Pan)),
+        ThroughPause = line.ThroughPause,
         Follow = line.AtSpeaker && line.Speaker != null ? line.Speaker.transform : null,
     };
 

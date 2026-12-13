@@ -67,6 +67,9 @@ public sealed class SoundBus
 
     internal string Owner { get; }
 
+    /// <summary>The bus's saved volume setting, for a mod that shows the slider on its own page too (Keel's tab has it anyway).</summary>
+    public ConfigEntry<float> Setting => volume;
+
     internal ConfigEntry<float> Entry => volume;
 
     /// <summary>The player's setting for this bus, 0 to 1. A mod may set it (its own default, a reset); Keel saves it.</summary>
@@ -91,6 +94,13 @@ public sealed class SoundBus
     }
 
     private float duck = 1f;
+
+    /// <summary>Called when its volume or ducking changes.</summary>
+    public event Action<SoundBus> Changed
+    {
+        add => VolumeChanged += value;
+        remove => VolumeChanged -= value;
+    }
 
     internal event Action<SoundBus> VolumeChanged;
 

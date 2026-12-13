@@ -41,6 +41,9 @@ public sealed class SoundRequest
     /// </summary>
     public bool SpeedOfSound;
 
+    /// <summary>Plays on while the game is paused (a radio call, a menu sound) instead of pausing with it.</summary>
+    public bool ThroughPause;
+
     /// <summary>Left (-1) to right (1), for a sound without a place.</summary>
     public float Pan;
 

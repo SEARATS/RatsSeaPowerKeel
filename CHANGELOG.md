@@ -4,7 +4,9 @@
 
 ### For players
 
-- **Keel's Options tab shows a Sound section** with one slider per sound bus a mod adds (none until a mod uses Keel Sound)
+- **Keel's Options tab shows a Sound section** with one slider per sound bus a mod adds, and two extras, off until switched on:
+  - music from mod folders: tracks in a mod's `keel-music/<group>/` folder play among the game's own
+  - an own slider for sonar and sea life (the game ties them to its Environment slider)
 
 ### For mod authors
 
@@ -17,6 +19,7 @@
   - replace, mute, shape, layer and take over the game's sounds, per point as far as the game lets Keel reach them
   - one speech net for every spoken line: priority, cut-in, stale lines, repeats, ducking of mod buses
   - speech channels, each with its own side (left, right, middle) and its own number of voices at once
+  - decoded clips that stay loaded while a mod builds a sound, sounds that play through pause, lines a cut-in never cuts
   - voice lines and radio sequences: replace their clips, mute them, or take them over and speak them yourself
 
 ### Under the hood

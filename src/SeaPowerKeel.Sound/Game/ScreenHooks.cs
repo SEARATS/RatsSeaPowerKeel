@@ -98,5 +98,9 @@ internal static class ScreenHooks
         SourceRegistry.Raise(new SourceTag(SoundPoints.TutorialVideo, null, GameBus.Master), on ? SoundEventKind.Started : SoundEventKind.Stopped, null, null, Vector3.zero);
     }
 
-    private static void VolumesApplied() => KeelSound.Buses.Changed();
+    private static void VolumesApplied()
+    {
+        SoundExtras.VolumesApplied();
+        KeelSound.Buses.Changed();
+    }
 }

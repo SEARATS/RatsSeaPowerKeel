@@ -29,6 +29,7 @@ internal sealed class Voice(AudioSource source, Player player)
         source.outputAudioMixerGroup = r.ModBus != null ? r.ModBus.Group : KeelSound.Buses.Group(r.Bus);
         source.priority = r.ModBus != null ? SoundBus.SourcePriority(r.ModBus.Priority) : 128;
         source.loop = r.Loop;
+        source.ignoreListenerPause = r.ThroughPause;
         bool placed = r.Position.HasValue || r.Follow != null;
         source.spatialBlend = placed ? 1f : 0f;
         source.panStereo = placed ? 0f : r.Pan;
@@ -61,6 +62,7 @@ internal sealed class Voice(AudioSource source, Player player)
     {
         if (handle == null)
             return false;
+        paused &= !handle.Request.ThroughPause;
         if (handle.Request.Follow != null)
             source.transform.position = handle.Request.Follow.position;
         if (!started)

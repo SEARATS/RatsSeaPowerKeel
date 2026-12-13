@@ -50,6 +50,12 @@ public sealed class SoundClips
         Cache.Load(path, done);
     }
 
+    /// <summary>
+    /// Keeps a clip from <see cref="Load"/> loaded until the result is disposed: for a sound a mod builds from several files
+    /// (a radio call), so none goes while the others load. Loaded clips are decoded, so <c>GetData</c> works on them.
+    /// </summary>
+    public IDisposable Hold(AudioClip clip) => Cache != null ? Cache.Hold(clip) : throw new InvalidOperationException("Keel Sound has not started.");
+
     /// <summary>A file's clip when it is loaded already, else null (then <see cref="Load"/> it).</summary>
     public AudioClip Cached(string path) => Cache?.Cached(path);
 
