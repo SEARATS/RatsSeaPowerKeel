@@ -64,22 +64,30 @@ internal static class VoiceHooks
                 Altitude = !appended && a.Length > 6 && a[6] is true,
                 Frame = Time.frameCount,
             };
-            SoundEvent sound = SourceRegistry.Sound(Tag(line, a[1] as Component), SoundEventKind.Queued, null, null);
+            SourceTag tag = Tag(line, a[1] as Component);
+            SoundEvent sound = SourceRegistry.Sound(tag, SoundEventKind.Queued, null, null);
             if (SoundRules.Takes(name, SoundVerb.Mute) && SoundRules.Mute.First(name, sound))
-                return false;
+                return Skipped(tag);
             Action<TakenSound> taker = SoundRules.Takes(name, SoundVerb.TakeOver) ? SoundRules.TakeOver.First(name, sound) : null;
             if (taker == null)
                 return true;
             var taken = new TakenSound(sound);
             taken.End();     // the game has nothing left to play: the mod speaks the line
             taker(taken);
-            return false;
+            return Skipped(tag);
         }
         catch (Exception ex)
         {
             KeelSound.Warn($"a voice line went to the game unchanged: a mod's rule threw ({ex.GetType().Name}: {ex.Message}).");
             return true;
         }
+    }
+
+    // The game never queues a skipped line, so its Queued report comes from here: observers still hear of it.
+    private static bool Skipped(SourceTag tag)
+    {
+        SourceRegistry.Raise(tag, SoundEventKind.Queued, null, null, Where(tag));
+        return false;
     }
 
     // QueueTransmission(string key, ObjectBase speaker, string nation, List<VoiceClipData> clips): the line as the game will play

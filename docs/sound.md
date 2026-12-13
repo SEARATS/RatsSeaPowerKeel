@@ -133,6 +133,8 @@ to leave a sound alone. The first mod with an answer wins. Dispose the result to
 - One line on air at a time; `SpeechHandle` tells its state (Waiting, Speaking, Spoken, Dropped, Cut, Cancelled) and `OnDone`.
 - A mod bus with `Duck` below 1 gets quieter while a line is on air.
 - The game's own lines are not held back: a mod that wants them on its net takes `voice.line` over and says them itself.
+- `Duck` applies while a mod's line is on air, not while the game speaks its own.
+- A taken voice line hands over its key, nation and number, not clips: the mod says it with its own voices.
 
 ## Services
 
@@ -141,7 +143,7 @@ to leave a sound alone. The first mod with an answer wins. Dispose the result to
 | `KeelSound.Buses` | the game's groups (`Group(GameBus)`), its sliders (`Volume(GameBus)`), `Register` a bus of your own with a slider on Keel's Options tab, `OnChange` |
 | `KeelSound.State` | `Paused`, `Underwater`, `TimeCompression`, `Replay`, `InMission`, `Listener`, `ListenerUnit`; `OnChange` |
 | `KeelSound.Clips` | `Game(path)` the game's clips (also the ones it ships and never plays), `Load` a .wav/.ogg/.mp3 once for all mods (256 MB cache), `Add`/`Get` clips a mod made |
-| `KeelSound.Play` | a `SoundRequest` on a bus: 2D (with `Pan`), at a position or following a unit; distances in metres; `SpeedOfSound` delays it like the game's own distant sounds; returns a `SoundHandle` (volume, pitch, stop) |
+| `KeelSound.Play` | a `SoundRequest` on a bus: 2D (with `Pan`), at a position or following a unit; distances in metres; `SpeedOfSound` delays it like the game's own distant sounds; returns a `SoundHandle` (volume, pitch, stop, `OnEnd`) |
 | `KeelSound.Events` | game events (below); `Unavailable(kind)` says why one is off on this build |
 
 ## Game events
