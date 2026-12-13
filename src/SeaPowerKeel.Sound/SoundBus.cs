@@ -79,6 +79,19 @@ public sealed class SoundBus
     /// <summary>The game's mixer group its sounds go to (null until the game's mixer is found).</summary>
     public AudioMixerGroup Group => KeelSound.Buses.Group(Parent);
 
+    /// <summary>Times its volume while the speech net has a line on air (1 = no ducking, 0.3 = well under the voice).</summary>
+    public float Duck
+    {
+        get => duck;
+        set
+        {
+            duck = Math.Max(0f, Math.Min(1f, value));
+            VolumeChanged?.Invoke(this);
+        }
+    }
+
+    private float duck = 1f;
+
     internal event Action<SoundBus> VolumeChanged;
 
     /// <summary>Unity's source priority for this bus (0 = most important, 256 = least; the game's sources use 128).</summary>

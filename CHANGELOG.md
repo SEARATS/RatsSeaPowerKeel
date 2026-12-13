@@ -8,13 +8,15 @@
 
 ### For mod authors
 
-- **Keel Sound, level 1** (`SeaPowerKeel.Sound.dll` next to Keel, [docs/sound.md](docs/sound.md)): the game's whole sound by name
+- **Keel Sound, level 4** (`SeaPowerKeel.Sound.dll` next to Keel, [docs/sound.md](docs/sound.md)): the game's whole sound by name
   - 45 sound points (units, weapons, effects, environment, weather, voice, radio, music, interface, video): observe when each starts, changes and stops
   - 28 game events (alerts, orders, air operations, weapons, hits, threats, fire, flooding, repair, loss)
   - buses with their own slider, the game's sound state, one shared clip cache, playing a clip at a place or on a unit
   - why: sound mods each patched the game on their own; one interface lets them work side by side and survive game updates
   - costs nothing until a mod asks: game parts are hooked only for the names a mod observes
-  - replace, mute, shape, layer and take over follow in stages 2 to 4
+  - replace, mute, shape, layer and take over the game's sounds, per point as far as the game lets Keel reach them
+  - one speech net for every spoken line: priority, cut-in, stale lines, repeats, ducking of mod buses
+  - voice lines and radio sequences: replace their clips, mute them, or take them over and speak them yourself
 
 ### Under the hood
 

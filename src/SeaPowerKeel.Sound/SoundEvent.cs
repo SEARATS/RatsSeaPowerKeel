@@ -34,6 +34,15 @@ public sealed class SoundEvent
 
     public AudioClip Clip { get; internal set; }
 
+    /// <summary>The clip's name, also for a clip the game has not loaded yet (a voice file on disk: its file name).</summary>
+    public string ClipName { get; internal set; }
+
+    /// <summary>For a voice line: what the game said about it (key, nation, number), else null.</summary>
+    public VoiceLine Line { get; internal set; }
+
+    /// <summary>For a radio sequence message: which one, its speaker and text, else null.</summary>
+    public RadioMessage Message { get; internal set; }
+
     public GameBus Bus { get; internal set; }
 
     /// <summary>Where it sounds, in world space; for a sound without a place (music, 2D voice) the listener's position.</summary>

@@ -4,7 +4,7 @@ The game's whole sound for mods, by name, through Keel: one interface for every 
 
 | | |
 |---|---|
-| Level | 1: the model, the services and **Observe** on every sound (stages 2 to 4: [ROADMAP](community/ROADMAP.md)) |
+| Level | 4: the model, the services, the speech net and every verb (Observe, Replace, Mute, Shape, Layer, Take over) where the game lets Keel reach the sound |
 | DLL | `SeaPowerKeel.Sound.dll`, next to `SeaPowerKeel.dll` in Keel's folder; Keel starts it before any mod |
 | Needs | Keel with Keel Sound (the release after 0.9.0) |
 | Costs | nothing until a mod asks: Keel hooks a game part only when a mod first wants a sound or event that needs it |
@@ -78,11 +78,61 @@ Each sound of the game has one name (`SoundPoints` has them as constants). A mod
 | `SoundEvent` | |
 |---|---|
 | `Kind` | Queued (voice), Started, Changed (another clip on the same source), Stopped |
+| `ClipName` | the clip's name, also for a voice file not loaded yet |
+| `Line`, `Message` | a voice line's key, nation, number; a radio message's sequence, speaker, text |
 | `Name`, `Point` | the full name (`effect.explosion-large`) and its point (`effect`) |
 | `Key` | the game's key (voice line, effect class, sequence, track), else the clip's name |
 | `Source`, `Clip`, `Bus` | the game's source (null for a queued line), its clip, its bus |
 | `Position`, `Unit` | where it sounds (world space), the unit or weapon it belongs to (a Unity component, or null) |
 | `Replay` | the game plays a replay |
+
+## Change the game's sounds (verbs)
+
+Every verb takes a name or branch like `Observe` and a rule that looks at each sound as it starts; return null (or false)
+to leave a sound alone. The first mod with an answer wins. Dispose the result to give the game its sound back.
+
+| Call | What |
+|---|---|
+| `KeelSound.Replace(name, sound => clip)` | another clip; variants: return a different one each time |
+| `KeelSound.Mute(name, sound => bool)` | silent; the game's logic keeps running, observers still hear of it; a muted voice line is never spoken |
+| `KeelSound.Shape(name, sound => SoundShape)` | volume and pitch times the game's (frame by frame), distances in metres, a mod bus |
+| `KeelSound.Layer(name, sound => SoundRequest)` | a mod's sound on top: starts, follows, stops with it; volume = request times the game's |
+| `KeelSound.TakeOver(name, accept, taken)` | the mod plays it: the game's source goes silent, `TakenSound` hands over clip, volume, pitch, playing, ended |
+
+| Points | Verbs |
+|---|---|
+| `unit.*`, `weapon.*`, `countermeasure.*` | all |
+| `effect.*`, `environment.*`, `weather.thunder` | all but Take over |
+| `weather.rain`, `weather.snow` (the game plays nothing) | Observe, Layer |
+| `voice.line` | Observe, Replace (each clip of a line), Mute, Take over (the game never queues it; `SoundEvent.Line` has key, nation, number) |
+| `radio.sequence` | Observe, Replace, Mute, Take over (the game still shows the subtitle; `SoundEvent.Message` has text and speaker) |
+| `music.track` | all but Layer |
+| `ui.teletype`, `ui.editor-audition` | Observe, Replace, Mute, Shape |
+| `ui.sensor-filter` | Observe, Replace, Mute |
+| `video.tutorial` | Observe (the UI plays it outside the game's mixer) |
+
+- `SoundPoint.Verbs` lists them per point; a rule for a verb a point lacks is ignored there and warned of.
+- Keel writes its rule on top of what the game sets each frame: when the game changes a value itself, Keel takes the new one as the base.
+- Replace stands down on a sound whose clip the game keeps setting back (logged once).
+- A pooled effect copy gets its new clip before the game copies it, so the game's arrival delay stays.
+
+## Speech net
+
+`KeelSound.Speech.Say(new SpeechLine { Clips = ..., Priority = 3 })` puts a line on the one net for everything spoken.
+
+| `SpeechLine` | |
+|---|---|
+| `Clips`, `Gap` | played one after another; a null entry is a short pause |
+| `Priority` | 1 most urgent ... 7 an acknowledgement (the game's scale) |
+| `CutIn` | may stop a less urgent line on air |
+| `StaleAfter` | seconds it may wait before it is dropped |
+| `RepeatKey` | a newer line with the same key takes the waiting one's place |
+| `WaitForGame` | waits while the game speaks a voice line or plays a radio sequence (default on) |
+| `Speaker`, `AtSpeaker`, `Bus`, `ModBus`, `Volume`, `Pan` | who and how it sounds |
+
+- One line on air at a time; `SpeechHandle` tells its state (Waiting, Speaking, Spoken, Dropped, Cut, Cancelled) and `OnDone`.
+- A mod bus with `Duck` below 1 gets quieter while a line is on air.
+- The game's own lines are not held back: a mod that wants them on its net takes `voice.line` over and says them itself.
 
 ## Services
 
@@ -91,7 +141,7 @@ Each sound of the game has one name (`SoundPoints` has them as constants). A mod
 | `KeelSound.Buses` | the game's groups (`Group(GameBus)`), its sliders (`Volume(GameBus)`), `Register` a bus of your own with a slider on Keel's Options tab, `OnChange` |
 | `KeelSound.State` | `Paused`, `Underwater`, `TimeCompression`, `Replay`, `InMission`, `Listener`, `ListenerUnit`; `OnChange` |
 | `KeelSound.Clips` | `Game(path)` the game's clips (also the ones it ships and never plays), `Load` a .wav/.ogg/.mp3 once for all mods (256 MB cache), `Add`/`Get` clips a mod made |
-| `KeelSound.Play` | a `SoundRequest` on a bus: 2D, at a position or following a unit; distances in metres; `SpeedOfSound` delays it like the game's own distant sounds; returns a `SoundHandle` (volume, pitch, stop) |
+| `KeelSound.Play` | a `SoundRequest` on a bus: 2D (with `Pan`), at a position or following a unit; distances in metres; `SpeedOfSound` delays it like the game's own distant sounds; returns a `SoundHandle` (volume, pitch, stop) |
 | `KeelSound.Events` | game events (below); `Unavailable(kind)` says why one is off on this build |
 
 ## Game events
@@ -114,7 +164,6 @@ Each sound of the game has one name (`SoundPoints` has them as constants). A mod
   reads, without the game; a FAIL names the sound points and events that build loses
 - In the game, Keel's report has a Keel Sound section: points and events that are off and why, what mods observe, the hooks placed
 
-## Not yet (later stages)
+## Not yet
 
-- Replace, Mute, Shape, Layer, Take over (stage 2: voice and radio; 3: units, weapons, effects, environment; 4: music, interface, video)
-- The speech net (stage 2)
+- Keel extras a player switches on (music from mod folders, the NoLowPass slider): a mod can do the first today with `Replace` on `music.track`

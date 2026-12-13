@@ -31,6 +31,7 @@ internal sealed class Voice(AudioSource source, Player player)
         source.loop = r.Loop;
         bool placed = r.Position.HasValue || r.Follow != null;
         source.spatialBlend = placed ? 1f : 0f;
+        source.panStereo = placed ? 0f : r.Pan;
         source.rolloffMode = AudioRolloffMode.Logarithmic;
         source.minDistance = r.MinDistance / MetresPerUnit;
         source.maxDistance = r.MaxDistance / MetresPerUnit;
@@ -46,7 +47,8 @@ internal sealed class Voice(AudioSource source, Player player)
     {
         if (handle == null)
             return;
-        float bus = handle.Request.ModBus?.Volume ?? 1f;
+        SoundBus modBus = handle.Request.ModBus;
+        float bus = modBus == null ? 1f : modBus.Volume * (KeelSound.Speech.Speaking && !handle.Speech ? modBus.Duck : 1f);
         source.volume = handle.Volume * bus;
         source.pitch = handle.Pitch;
     }

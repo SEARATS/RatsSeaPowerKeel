@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Text;
+using SeaPowerKeel.Sound.Observing;
 using SeaPowerKeel.UI;
 using UnityEngine;
 
@@ -17,10 +18,16 @@ internal static class SoundBoot
         SoundHost host = go.AddComponent<SoundHost>();
         host.Begin(catalogue);
 
-        KeelSound.Sounds.Wanted = catalogue.Need;
+        KeelSound.Sounds.Wanted = pattern =>
+        {
+            catalogue.Need(pattern);
+            SoundHost.Registry.Recheck();    // loops tagged before are watched now
+        };
+        SoundRules.Changed = SoundHost.Registry.Recheck;
+        SoundRules.Wire(catalogue.Need);
         KeelSound.Events.Handlers.Wanted = catalogue.Need;
         KeelSound.Buses.Handlers.Wanted = _ => catalogue.Need(ScreenHooks.Buses);
-        foreach (string pattern in KeelSound.Sounds.Patterns.Concat(KeelSound.Events.Handlers.Patterns))
+        foreach (string pattern in KeelSound.Sounds.Patterns.Concat(KeelSound.Events.Handlers.Patterns).Concat(SoundRules.Patterns))
             catalogue.Need(pattern);
         if (KeelSound.Buses.Handlers.Count > 0)
             catalogue.Need(ScreenHooks.Buses);
@@ -51,6 +58,8 @@ internal static class SoundBoot
         if (host.StateMissing != null)
             sb.AppendLine("    warning: " + host.StateMissing + " (the game's state is not read)");
         Section(sb, "observes", KeelSound.Sounds.Describe());
+        Section(sb, "rules", SoundRules.Describe());
+        Section(sb, "speech", KeelSound.Speech.Describe());
         Section(sb, "game events", KeelSound.Events.Describe());
         Section(sb, "state", KeelSound.State.Describe());
         Section(sb, "buses", KeelSound.Buses.Describe());

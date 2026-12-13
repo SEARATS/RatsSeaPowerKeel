@@ -40,4 +40,9 @@ public sealed class SoundRequest
     /// with a place.
     /// </summary>
     public bool SpeedOfSound;
+
+    /// <summary>Left (-1) to right (1), for a sound without a place.</summary>
+    public float Pan;
+
+    internal SoundRequest Copy() => (SoundRequest)MemberwiseClone();
 }

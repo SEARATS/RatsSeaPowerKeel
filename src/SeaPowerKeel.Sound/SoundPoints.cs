@@ -78,6 +78,16 @@ public static class SoundPoints
     public const string EditorAudition = "ui.editor-audition";
     public const string TutorialVideo = "video.tutorial";
 
+    // The verbs by how Keel reaches a sound: a source of the game it watches takes them all; a sound without one fewer.
+    private static readonly SoundVerb[] every = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute, SoundVerb.Shape, SoundVerb.Layer, SoundVerb.TakeOver };
+    private static readonly SoundVerb[] noTakeOver = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute, SoundVerb.Shape, SoundVerb.Layer };
+    private static readonly SoundVerb[] noLayer = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute, SoundVerb.Shape, SoundVerb.TakeOver };
+    private static readonly SoundVerb[] screen = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute, SoundVerb.Shape };
+    private static readonly SoundVerb[] voice = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute, SoundVerb.TakeOver };
+    private static readonly SoundVerb[] click = { SoundVerb.Observe, SoundVerb.Replace, SoundVerb.Mute };
+    private static readonly SoundVerb[] silent = { SoundVerb.Observe, SoundVerb.Layer };     // the game plays nothing there
+    private static readonly SoundVerb[] observeOnly = { SoundVerb.Observe };
+
     private static readonly SoundPoint[] all =
     {
         Unit(VesselEngine), Unit(VesselProp), Unit(VesselFlow), Unit(VesselSonar),
@@ -87,21 +97,16 @@ public static class SoundPoints
         Unit(LandAmbient), Unit(BiologicSong),
         Weapon(WeaponBooster), Weapon(WeaponSustainer), Weapon(WeaponExhaust), Weapon(WeaponFar), Weapon(WeaponProp), Weapon(WeaponSonar),
         Weapon(WeaponHatch), Weapon(Noisemaker), Weapon(Chaff),
-        new(Effect, SoundDomain.Effects, family: true), new(EffectFar, SoundDomain.Effects),
-        new(Sea, SoundDomain.Environment), new(Underwater, SoundDomain.Environment), new(Thunder, SoundDomain.Environment),
-        new(Rain, SoundDomain.Environment), new(Snow, SoundDomain.Environment),
-        new(VoiceLine, SoundDomain.Voice), new(RadioSequence, SoundDomain.Voice),
-        new(Music, SoundDomain.Music),
-        new(Teletype, SoundDomain.Interface), new(SensorFilter, SoundDomain.Interface), new(EditorAudition, SoundDomain.Interface),
-        new(TutorialVideo, SoundDomain.Interface),
+        new(Effect, SoundDomain.Effects, noTakeOver, family: true), new(EffectFar, SoundDomain.Effects, noTakeOver),
+        new(Sea, SoundDomain.Environment, noTakeOver), new(Underwater, SoundDomain.Environment, noTakeOver), new(Thunder, SoundDomain.Environment, noTakeOver),
+        new(Rain, SoundDomain.Environment, silent), new(Snow, SoundDomain.Environment, silent),
+        new(VoiceLine, SoundDomain.Voice, voice), new(RadioSequence, SoundDomain.Voice, voice),
+        new(Music, SoundDomain.Music, noLayer),
+        new(Teletype, SoundDomain.Interface, screen), new(SensorFilter, SoundDomain.Interface, click), new(EditorAudition, SoundDomain.Interface, screen),
+        new(TutorialVideo, SoundDomain.Interface, observeOnly),
     };
 
-    private static readonly SoundVerb[] observeOnly = { SoundVerb.Observe };
-
     internal static IReadOnlyList<SoundPoint> All => all;
-
-    /// <summary>The verbs this Keel offers on a domain's points (level 1: Observe everywhere).</summary>
-    internal static SoundVerb[] VerbsOf(SoundDomain domain) => observeOnly;
 
     private static readonly Dictionary<string, SoundPoint> found = new(StringComparer.Ordinal);   // each sound event asks once
 
@@ -120,7 +125,11 @@ public static class SoundPoints
     /// <summary>True when a pattern names a point, a family member or a branch with points below it.</summary>
     internal static bool Covers(string pattern) => all.Any(p => PointNames.Related(pattern, p.Name));
 
-    private static SoundPoint Unit(string name) => new(name, SoundDomain.Units);
+    /// <summary>True when a pattern reaches at least one point that takes the verb.</summary>
+    internal static bool Covers(string pattern, SoundVerb verb) =>
+        all.Any(p => Array.IndexOf(p.Verbs, verb) >= 0 && (PointNames.Related(pattern, p.Name) || pattern == PointNames.All));
 
-    private static SoundPoint Weapon(string name) => new(name, SoundDomain.Weapons);
+    private static SoundPoint Unit(string name) => new(name, SoundDomain.Units, every);
+
+    private static SoundPoint Weapon(string name) => new(name, SoundDomain.Weapons, every);
 }

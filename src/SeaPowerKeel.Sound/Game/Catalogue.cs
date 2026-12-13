@@ -17,9 +17,10 @@ internal sealed class Catalogue
     private readonly Harmony harmony = new(HarmonyId);
 
     public List<Hook> Hooks { get; } = UnitHooks.Hooks().Concat(WeaponHooks.Hooks()).Concat(EffectHooks.Hooks()).Concat(ScreenHooks.Hooks())
+        .Concat(VoiceHooks.Hooks())
         .Concat(EventHooks.Hooks()).Concat(DamageHooks.Hooks()).ToList();
 
-    public List<Watcher> Watchers { get; } = new() { new EnvironmentWatcher(), new WeatherWatcher(), new VoiceWatcher(), new RadioWatcher() };
+    public List<Watcher> Watchers { get; } = new() { new EnvironmentWatcher(), new WeatherWatcher(), new VoiceWatcher() };
 
     public void Resolve()
     {

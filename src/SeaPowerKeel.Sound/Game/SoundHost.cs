@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SeaPowerKeel.Sound.Clips;
+using SeaPowerKeel.Sound.Observing;
 using SeaPowerKeel.Sound.Playing;
 using UnityEngine;
 
@@ -60,15 +61,22 @@ internal sealed class SoundHost : MonoBehaviour
         }
         foreach (Watcher w in running)
             Guard(w.GetType().Name, w.Tick);
-        if (Registry.Count > 0)
-            Guard("sources", Registry.Poll);
         if (player.Busy > 0)
             Guard("player", () => player.Tick(Time.deltaTime, KeelSound.State.Paused));
+        if (KeelSound.Speech.Speaking || KeelSound.Speech.Waiting > 0)
+            Guard("speech", () => KeelSound.Speech.Tick(Time.unscaledTime));
+    }
+
+    // After every Update: the game has written its sources for this frame, so the mods' rules go on top of it.
+    private void LateUpdate()
+    {
+        if (Registry.Count > 0)
+            Guard("sources", Registry.Poll);
     }
 
     // The game's state is read only while something depends on it: an observer, a game event handler, a sound playing.
     private bool Used() =>
-        KeelSound.State.Watched || KeelSound.Sounds.Count > 0 || KeelSound.Events.Handlers.Count > 0 || player.Busy > 0;
+        KeelSound.State.Watched || KeelSound.Sounds.Count > 0 || SoundRules.Count > 0 || KeelSound.Events.Handlers.Count > 0 || player.Busy > 0;
 
     // One part failing (a game build that changed under a watcher) leaves the others running; the first error is logged.
     private void Guard(string part, Action step)
