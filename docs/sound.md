@@ -129,8 +129,14 @@ to leave a sound alone. The first mod with an answer wins. Dispose the result to
 | `RepeatKey` | a newer line with the same key takes the waiting one's place |
 | `WaitForGame` | waits while the game speaks a voice line or plays a radio sequence (default on) |
 | `Speaker`, `AtSpeaker`, `Bus`, `ModBus`, `Volume`, `Pan` | who and how it sounds |
+| `Channel` | the channel it goes on (null: `main`) |
+| `PauseAfter` | seconds of quiet after it, still on air: nothing else starts on its channel before |
 
-- One line on air at a time; `SpeechHandle` tells its state (Waiting, Speaking, Spoken, Dropped, Cut, Cancelled) and `OnDone`.
+- **Channels**: `KeelSound.Speech.Channel("radionet.left", pan: -0.8f, lines: 2)` makes or sets a channel: its side (left -1 to
+  right 1) and how many lines are on air on it at once; `main` (middle, one line) takes lines that name none. A cut-in line
+  cuts only on its own channel; one speaker is never on air twice.
+- `SpeechHandle` tells its state (Waiting, Speaking, Spoken, Dropped, Cut, Cancelled), `OnAir`, `OnDone`; `Volume` changes it
+  also while on air.
 - A mod bus with `Duck` below 1 gets quieter while a line is on air.
 - The game's own lines are not held back: a mod that wants them on its net takes `voice.line` over and says them itself.
 - `Duck` applies while a mod's line is on air, not while the game speaks its own.

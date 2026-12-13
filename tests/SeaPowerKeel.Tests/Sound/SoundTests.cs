@@ -332,10 +332,11 @@ public class SpeechQueueTests
     {
         var q = new SpeechQueue<string>();
         q.Add("urgent but polite", 1, 0f, 0f, null, false);
-        Assert.False(q.Cuts(5));
+        Assert.False(q.Cuts(5, _ => true));
         q.Add("missile", 1, 0f, 0f, null, true);
-        Assert.True(q.Cuts(5));
-        Assert.False(q.Cuts(1));
+        Assert.True(q.Cuts(5, _ => true));
+        Assert.False(q.Cuts(1, _ => true));
+        Assert.False(q.Cuts(5, v => v != "missile"));   // another channel's line cuts nothing here
     }
 
     [Fact]
