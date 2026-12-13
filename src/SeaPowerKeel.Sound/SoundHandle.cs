@@ -53,4 +53,9 @@ public sealed class SoundHandle
     }
 
     public void Stop() => Voice?.End();
+
+    /// <summary>Called once when it ends by itself or is stopped.</summary>
+    public event Action<SoundHandle> OnEnd;
+
+    internal void Ended() => OnEnd?.Invoke(this);
 }

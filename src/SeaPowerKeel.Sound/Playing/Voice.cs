@@ -88,9 +88,11 @@ internal sealed class Voice(AudioSource source, Player player)
         source.Stop();
         source.clip = null;
         source.resource = null;
+        SoundHandle ended = handle;
         handle.Voice = null;
         handle = null;
         player.Release(this);
+        ended.Ended();
     }
 
     private Vector3 Place()
