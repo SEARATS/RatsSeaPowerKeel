@@ -88,6 +88,7 @@ public sealed class SpeechHandle
     internal int Next;            // the clip to play next
     internal float NextAt;        // not before this (a gap)
     internal SoundHandle Sound;   // the clip on air
+    internal int Slot;            // its place among the lines on air on its channel (its side)
     private float volume = 1f;
 
     /// <summary>Times the line's volume, also while it is on air (a mod's volume slider moved).</summary>
@@ -143,6 +144,17 @@ public sealed class SpeechChannel
     /// <summary>Lines on air at once on this channel (1 to 8).</summary>
     public int Lines { get; internal set; } = 1;
 
+    /// <summary>How far lines on air together move apart, left and right of <see cref="Pan"/> (0 = all on one spot).</summary>
+    public float Spread { get; internal set; }
+
+    /// <summary>Seconds after a line began before another may join it on this channel (varied 0.6 to 1.4 times, like a real net).</summary>
+    public float Stagger { get; internal set; }
+
+    internal float JoinAt;      // no second line before this
+
+    /// <summary>Where the line in a slot sounds: slot 0 in the middle of the channel, then left, right, further left ...</summary>
+    internal float PanOf(int slot) => Math.Max(-1f, Math.Min(1f, Pan + (slot == 0 ? 0f : (slot % 2 == 1 ? -1f : 1f) * Spread * ((slot + 1) / 2))));
+
     public override string ToString() => Lines > 1 ? $"{Id} (pan {Pan:0.##}, {Lines} lines)" : $"{Id} (pan {Pan:0.##})";
 }
 
@@ -181,9 +193,10 @@ public sealed class SpeechNet
 
     /// <summary>
     /// Makes a channel or sets it anew: <paramref name="pan"/> left (-1) to right (1), <paramref name="lines"/> on air at once
-    /// (1 to 8). Channels are shared by id: name yours after your mod (<c>radionet.left</c>); <see cref="Main"/> can be set too.
+    /// (1 to 8), <paramref name="spread"/> how far lines on air together move apart, <paramref name="stagger"/> seconds before a
+    /// line may join one on air. Channels are shared by id: name yours after your mod (<c>radionet.left</c>); <see cref="Main"/> can be set too.
     /// </summary>
-    public SpeechChannel Channel(string id, float pan = 0f, int lines = 1)
+    public SpeechChannel Channel(string id, float pan = 0f, int lines = 1, float spread = 0f, float stagger = 0f)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("A channel needs an id.", nameof(id));
@@ -191,6 +204,8 @@ public sealed class SpeechNet
             channels[id] = c = new SpeechChannel(id.Trim());
         c.Pan = Math.Max(-1f, Math.Min(1f, pan));
         c.Lines = Math.Max(1, Math.Min(MostLines, lines));
+        c.Spread = Math.Max(0f, Math.Min(1f, spread));
+        c.Stagger = Math.Max(0f, stagger);
         return c;
     }
 
@@ -268,9 +283,12 @@ public sealed class SpeechNet
     // One waiting line on air, if one may go: room on its channel, the game quiet (or it does not wait), its speaker not on air.
     private bool Start(float now)
     {
-        SpeechHandle next = queue.Next(h => (!h.Line.WaitForGame || !gameSpeaking) && Room(ChannelOf(h)) && !OnAirNow(h.Line.Speaker));
+        SpeechHandle next = queue.Next(h => (!h.Line.WaitForGame || !gameSpeaking) && Room(ChannelOf(h), now) && !OnAirNow(h.Line.Speaker));
         if (next == null)
             return false;
+        SpeechChannel c = ChannelOf(next);
+        next.Slot = FreeSlot(c);
+        c.JoinAt = now + c.Stagger * UnityEngine.Random.Range(0.6f, 1.4f);
         onAir.Add(next);
         next.NextAt = now;
         next.Aired();
@@ -283,7 +301,19 @@ public sealed class SpeechNet
     private SpeechChannel ChannelOf(SpeechHandle h) =>
         h.Line.Channel != null && channels.TryGetValue(h.Line.Channel, out SpeechChannel c) ? c : channels[Main];
 
-    private bool Room(SpeechChannel c) => onAir.Count(h => ChannelOf(h) == c) < c.Lines;
+    private bool Room(SpeechChannel c, float now)
+    {
+        int on = onAir.Count(h => ChannelOf(h) == c);
+        return on == 0 || (on < c.Lines && now >= c.JoinAt);
+    }
+
+    private int FreeSlot(SpeechChannel c)
+    {
+        int slot = 0;
+        while (onAir.Any(h => ChannelOf(h) == c && h.Slot == slot))
+            slot++;
+        return slot;
+    }
 
     private bool OnAirNow(Component speaker) => speaker != null && onAir.Any(h => h.Line.Speaker == speaker);
 
@@ -317,7 +347,7 @@ public sealed class SpeechNet
             Finish(h, SpeechState.Spoken);
             return;
         }
-        h.Sound = SoundHost.Current?.Play(Request(h.Line, clips[h.Next++], h.Volume, ChannelOf(h).Pan), h.Owner);
+        h.Sound = SoundHost.Current?.Play(Request(h.Line, clips[h.Next++], h.Volume, ChannelOf(h).PanOf(h.Slot)), h.Owner);
         if (h.Sound != null)
             h.Sound.Speech = true;
     }
