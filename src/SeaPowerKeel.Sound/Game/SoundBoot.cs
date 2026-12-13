@@ -25,6 +25,7 @@ internal static class SoundBoot
         };
         SoundRules.Changed = SoundHost.Registry.Recheck;
         SoundRules.Wire(catalogue.Need);
+        SoundExtras.Start(KeelSound.Buses.Config, catalogue);
         KeelSound.Events.Handlers.Wanted = catalogue.Need;
         KeelSound.Buses.Handlers.Wanted = _ => catalogue.Need(ScreenHooks.Buses);
         foreach (string pattern in KeelSound.Sounds.Patterns.Concat(KeelSound.Events.Handlers.Patterns).Concat(SoundRules.Patterns))
@@ -60,6 +61,7 @@ internal static class SoundBoot
         Section(sb, "observes", KeelSound.Sounds.Describe());
         Section(sb, "rules", SoundRules.Describe());
         Section(sb, "speech", KeelSound.Speech.Describe());
+        Section(sb, "extras", SoundExtras.Describe());
         Section(sb, "game events", KeelSound.Events.Describe());
         Section(sb, "state", KeelSound.State.Describe());
         Section(sb, "buses", KeelSound.Buses.Describe());
@@ -77,13 +79,12 @@ internal static class SoundBoot
             sb.AppendLine($"    {name}: {line}");
     }
 
-    // One slider per bus a mod added; the game's own sliders stay on the game's audio tab.
+    // One slider per bus a mod added (the game's own sliders stay on the game's audio tab), then Keel's sound extras.
     private static void Options(OptionsRows rows)
     {
-        if (KeelSound.Buses.All.Count == 0)
-            return;
         rows.Header("Sound");
         foreach (SoundBus bus in KeelSound.Buses.All)
             rows.Slider(bus.Name, $"Added by {bus.Owner}; plays on top of the game's {bus.Parent} slider.", bus.Entry, 0f, 1f, 0.05f, v => $"{v * 100f:0} %");
+        SoundExtras.Options(rows);
     }
 }

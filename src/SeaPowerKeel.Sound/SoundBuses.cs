@@ -37,6 +37,9 @@ public sealed class SoundBuses
     /// Adds a bus with its own slider on Keel's Options tab, or returns the one already registered under this id (by any mod).
     /// The id is kept in Keel's settings file: give it once and keep it (<c>yourmod.alarms</c>); letters, digits, '.', '-', '_'.
     /// </summary>
+    /// <summary>Keel Sound's settings file: the buses' volumes and Keel's sound extras.</summary>
+    internal ConfigFile Config => config ??= new ConfigFile(Path.Combine(Paths.ConfigPath, ConfigFile), true);
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     public SoundBus Register(string id, string name, GameBus parent, float defaultVolume = 1f, BusPriority priority = BusPriority.Normal)
     {
@@ -46,8 +49,7 @@ public sealed class SoundBuses
         SoundBus known = Find(id);
         if (known != null)
             return known;
-        config ??= new ConfigFile(Path.Combine(Paths.ConfigPath, ConfigFile), true);
-        ConfigEntry<float> entry = config.Bind(Section, id, Math.Max(0f, Math.Min(1f, defaultVolume)),
+        ConfigEntry<float> entry = Config.Bind(Section, id, Math.Max(0f, Math.Min(1f, defaultVolume)),
             new ConfigDescription($"{name}: on top of the game's {parent} slider.", new AcceptableValueRange<float>(0f, 1f)));
         var bus = new SoundBus(id, string.IsNullOrWhiteSpace(name) ? id : name.Trim(), parent, priority, KeelSound.Owner(Assembly.GetCallingAssembly()), entry);
         bus.VolumeChanged += b =>

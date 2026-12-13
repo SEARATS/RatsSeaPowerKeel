@@ -16,6 +16,7 @@ internal sealed class ClipCache(MonoBehaviour host, long budgetBytes, Action<str
     private readonly Dictionary<string, AudioClip> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<Action<AudioClip>>> waiting = new(StringComparer.OrdinalIgnoreCase);
     private readonly ClipBudget budget = new(budgetBytes);
+    private readonly Dictionary<AudioClip, int> held = new();    // clips a mod keeps for a while (a call being built): never unloaded
 
     public long UsedBytes => budget.Used;
 
@@ -60,6 +61,11 @@ internal sealed class ClipCache(MonoBehaviour host, long budgetBytes, Action<str
         AudioClip clip = null;
         using (UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(key).AbsoluteUri, type))
         {
+            if (request.downloadHandler is DownloadHandlerAudioClip clipHandler)
+            {
+                clipHandler.compressed = false;     // decoded: a mod may read and process the samples (GetData)
+                clipHandler.streamAudio = false;
+            }
             yield return request.SendWebRequest();
             if (request.result == UnityWebRequest.Result.Success)
                 clip = DownloadHandlerAudioClip.GetContent(request);
@@ -85,12 +91,41 @@ internal sealed class ClipCache(MonoBehaviour host, long budgetBytes, Action<str
     // A clip that some source still plays stays, even over the budget; the rest go least recently asked for first.
     private void FitBudget()
     {
-        foreach (string key in budget.Over(k => loaded.TryGetValue(k, out AudioClip c) && c != null && playing(c)))
+        foreach (string key in budget.Over(k => loaded.TryGetValue(k, out AudioClip c) && c != null && (playing(c) || held.ContainsKey(c))))
         {
             if (loaded.TryGetValue(key, out AudioClip clip) && clip != null)
                 UnityEngine.Object.Destroy(clip);
             loaded.Remove(key);
             budget.Remove(key);
+        }
+    }
+
+    /// <summary>Keeps a loaded clip from being unloaded until the result is disposed (counted: several holds, several disposes).</summary>
+    public IDisposable Hold(AudioClip clip)
+    {
+        if (clip == null)
+            return new Release(null);
+        held.TryGetValue(clip, out int n);
+        held[clip] = n + 1;
+        return new Release(() =>
+        {
+            if (!held.TryGetValue(clip, out int left))
+                return;
+            if (left <= 1)
+                held.Remove(clip);
+            else
+                held[clip] = left - 1;
+        });
+    }
+
+    private sealed class Release(Action release) : IDisposable
+    {
+        private Action release = release;
+
+        public void Dispose()
+        {
+            release?.Invoke();
+            release = null;
         }
     }
 

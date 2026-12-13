@@ -91,6 +91,9 @@ public sealed class VoiceLine
     /// <summary>True for an aircraft's altitude call.</summary>
     public bool Altitude { get; internal set; }
 
+    /// <summary>The weapon whose launch the line calls out (a missile away), or null.</summary>
+    public Component Weapon { get; internal set; }
+
     /// <summary>The frame it was said in: lines of one frame belong together (a launch and its call).</summary>
     public int Frame { get; internal set; }
 
