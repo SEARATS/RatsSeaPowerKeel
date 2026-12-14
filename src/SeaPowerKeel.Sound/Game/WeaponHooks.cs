@@ -14,9 +14,9 @@ internal static class WeaponHooks
 {
     private static readonly (string field, string point, GameBus bus)[] weaponSources =
     {
-        ("_booster", SoundPoints.WeaponBooster, GameBus.Effects), ("_sustainer", SoundPoints.WeaponSustainer, GameBus.Effects),
-        ("_exhaust", SoundPoints.WeaponExhaust, GameBus.Effects), ("_far", SoundPoints.WeaponFar, GameBus.Effects),
-        ("_prop", SoundPoints.WeaponProp, GameBus.Effects), ("_sonarAudioSource", SoundPoints.WeaponSonar, GameBus.Sonar),
+        ("_boosterAudioSource", SoundPoints.WeaponBooster, GameBus.Effects), ("_sustainerAudioSource", SoundPoints.WeaponSustainer, GameBus.Effects),
+        ("_exhaustAudioSource", SoundPoints.WeaponExhaust, GameBus.Effects), ("_farAudioSource", SoundPoints.WeaponFar, GameBus.Effects),
+        ("_propAudioSource", SoundPoints.WeaponProp, GameBus.Effects), ("_sonarAudioSource", SoundPoints.WeaponSonar, GameBus.Sonar),
     };
 
     public static IEnumerable<Hook> Hooks()
@@ -31,6 +31,11 @@ internal static class WeaponHooks
         yield return new Hook("SeaPower.Compartments", "CreateFireEffect", null, typeof(WeaponHooks), null, nameof(FireReady),
             new[] { SoundPoints.Effect });
     }
+
+    /// <summary>The fields these hooks read their sources from: a renamed one only shows as silence, so the offline check looks.</summary>
+    internal static IEnumerable<(string type, string member)> Reads() =>
+        weaponSources.Select(s => ("SeaPower.WeaponInstance", s.field))
+            .Append(("SeaPower.NoisemakerInstance", "_noiseAudioSource")).Append(("SeaPower.WeaponContainer", "_audioSource"));
 
     private static void WeaponReady(Component __instance) => Guard("weapon", () => RegisterWeapon(__instance));
 

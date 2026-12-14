@@ -19,6 +19,7 @@
   - replace, mute, shape, layer and take over the game's sounds, per point as far as the game lets Keel reach them
   - one speech net for every spoken line: priority, cut-in, stale lines, repeats, ducking of mod buses
   - speech channels, each with its own side (left, right, middle) and its own number of voices at once
+  - weapon sounds (booster, sustainer, exhaust, far, propeller) are found: the game's fields were read under wrong names
   - decoded clips that stay loaded while a mod builds a sound, sounds that play through pause, lines a cut-in never cuts
   - voice lines and radio sequences: replace their clips, mute them, or take them over and speak them yourself
 

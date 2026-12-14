@@ -32,6 +32,8 @@ internal static class SoundCheck
         foreach (Watcher w in catalogue.Watchers)
             failed += Line(w.Missing(), w.GetType().Name);
         failed += Line(new StateWatcher().Missing(), "StateWatcher");
+        foreach ((string type, string member) in WeaponHooks.Reads())
+            failed += Line(GameTypes.Has(type, member) ? null : "no such field", $"{type}.{member}");
 
         int points = SoundPoints.All.Count(p => p.Available);
         int events = Enum.GetValues(typeof(GameEventKind)).Length, eventsMissing = KeelSound.Events.Missing().Count();
