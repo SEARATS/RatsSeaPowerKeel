@@ -31,6 +31,8 @@ internal static class SoundExtras
     private static ConfigEntry<float> sonar;
     private static IDisposable musicRule;
     private static bool scanned;
+    private static int loading;                     // tracks still streaming in
+    private static AudioClip decidedFor, decided;   // the game track last decided and the pick for it
 
     public static void Start(ConfigFile config, Catalogue catalogue)
     {
@@ -87,19 +89,29 @@ internal static class SoundExtras
         {
             scanned = true;
             foreach ((string group, string file) in MusicFiles())
+            {
+                loading++;
                 SoundHost.Current.StartCoroutine(Stream(group, file));
+            }
         }
         musicRule = SoundRules.Replace.Add(SoundPoints.Music, Choose, "Keel extras (music from mod folders)");
     }
 
-    // The game's track or one of the mods' tracks of its group, each as likely: null keeps the game's.
+    // The game's track or one of the mods' tracks of its group, each as likely: null keeps the game's. A track playing on is
+    // asked again when any mod's rules change: the same answer then, or the music would jump mid-song.
     private static AudioClip Choose(SoundEvent sound)
     {
+        if (sound.Clip != null && sound.Clip == decidedFor)
+            return decided;
         string group = sound.Key?.Split('/')[0];
         if (group == null || !tracks.TryGetValue(group, out List<AudioClip> own) || own.Count == 0)
             return null;
         int pick = UnityEngine.Random.Range(0, own.Count + 1);
-        return pick < own.Count ? own[pick] : null;
+        decidedFor = sound.Clip;
+        decided = pick < own.Count ? own[pick] : null;
+        if (decided != null)
+            Keel.Log.LogInfo($"Sound: Keel extras play the mod track '{decided.name}' for {sound.Key}.");
+        return decided;
     }
 
     private static IEnumerable<(string group, string file)> MusicFiles()
@@ -117,6 +129,23 @@ internal static class SoundExtras
 
     // Music streams from disk: a track decoded whole would take tens of megabytes.
     private static IEnumerator Stream(string group, string file)
+    {
+        try
+        {
+            yield return Load(group, file);
+        }
+        finally
+        {
+            // The menu music starts before Keel does: with the last track in, the playing one is decided again.
+            if (--loading == 0)
+            {
+                decidedFor = null;
+                SoundHost.Registry?.Recheck();
+            }
+        }
+    }
+
+    private static IEnumerator Load(string group, string file)
     {
         using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, Clips.ClipCache.TypeOf(file));
         if (request.downloadHandler is DownloadHandlerAudioClip handler)
