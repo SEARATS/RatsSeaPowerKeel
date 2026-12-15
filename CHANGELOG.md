@@ -6,6 +6,8 @@
 
 ### For mod authors
 
+- **Keel UI, a rough plan, is up for discussion**: one UI layer for every mod, with settings pages, windows and tabs ([the plan](docs/community/keel-ui.md))
+
 ### Under the hood
 
 - **Release check result stays in the Actions run**: it no longer writes a block into the release notes; a release text says what changed

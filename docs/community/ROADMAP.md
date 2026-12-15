@@ -54,6 +54,7 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
   ![Keel as the interface: adapters at every call, the compat pack slot before loading](pictures/keel-interface.png)
 
 - [ ] One shared settings page for all mods in the game's Options ; agm-114's settings and UI prototypes from his own mod are the starting point
+  - a rough plan for this and the UI bar below, as one UI layer for every mod: [Keel UI](keel-ui.md)
 - [ ] Shared UI bar and hotkey manager 
   - one small toolbar with an icon per mod (set by the mod) that opens that mod's window
   - a hotkey page where players set every mod's keys; mods join on their own, but it may have to cover every mod that reads keys, since clashing keys cause too much odd behaviour
