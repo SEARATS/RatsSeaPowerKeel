@@ -66,6 +66,7 @@ internal sealed class SetupCore
 
         if (!HasBepInEx)
         {
+            string gameRoot = Path.GetFullPath(game).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using var zip = new ZipArchive(new MemoryStream(bepInExZip));
             foreach (ZipArchiveEntry entry in zip.Entries.Where(e => e.Name.Length > 0))
             {
@@ -73,7 +74,7 @@ internal sealed class SetupCore
                 if (!IsBepInExFile(relative))
                     continue;
                 string target = Path.GetFullPath(At(relative));
-                if (!target.StartsWith(Path.GetFullPath(game) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!target.StartsWith(gameRoot, StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (File.Exists(target))
                     continue;
@@ -81,6 +82,8 @@ internal sealed class SetupCore
                 Note("created\t" + relative);
                 entry.ExtractToFile(target);
             }
+            if (!HasBepInEx)
+                throw new IOException(@"BepInEx installation failed. Check winhttp.dll and BepInEx\core\BepInEx.dll in the game folder.");
             did.Add("Added BepInEx.");
         }
 
