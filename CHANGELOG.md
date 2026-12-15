@@ -5,7 +5,7 @@
 ### For players
 
 - **Keel's Options tab shows a Sound section** with one slider per sound bus a mod adds, and two extras, off until switched on:
-  - music from mod folders: tracks in a mod's `keel-music/<group>/` folder play among the game's own
+  - music from mod folders: tracks in a mod's `keel-music/<group>/` folder play among the game's own, the first menu track too (it starts before Keel)
   - an own slider for sonar and sea life (the game ties them to its Environment slider)
 
 ### For mod authors
@@ -20,6 +20,7 @@
   - one speech net for every spoken line: priority, cut-in, stale lines, repeats, ducking of mod buses
   - speech channels, each with its own side (left, right, middle) and its own number of voices at once
   - weapon sounds (booster, sustainer, exhaust, far, propeller) are found: the game's fields were read under wrong names
+  - `weapon.booster` is the drop weapons' own source (sonobuoys); a missile's booster is an effect, `effect.<booster effect>`
   - decoded clips that stay loaded while a mod builds a sound, sounds that play through pause, lines a cut-in never cuts
   - voice lines and radio sequences: replace their clips, mute them, or take them over and speak them yourself
 

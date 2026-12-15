@@ -56,7 +56,7 @@ Each sound of the game has one name (`SoundPoints` has them as constants). A mod
 | `unit.helicopter.power-up`, `.engine`, `.rotor-idle`, `.rotor-flight`, `.sonar` | a helicopter's loops | Effects, sonar on Sonar |
 | `unit.land.ambient` | a land unit's loop | Effects |
 | `unit.biologic.song` | whales and other sea life | Sonar |
-| `weapon.booster`, `.sustainer`, `.exhaust`, `.far`, `.prop`, `.sonar` | a weapon in flight or in the water | Effects, sonar on Sonar |
+| `weapon.booster`, `.sustainer`, `.exhaust`, `.far`, `.prop`, `.sonar` | a weapon in flight or in the water; `weapon.booster` only for weapons whose data names a booster clip (sonobuoys and a few drop weapons): a missile's booster is its effect, `effect.<booster effect>` | Effects, sonar on Sonar |
 | `weapon.hatch` | a launcher hatch opening | Effects |
 | `countermeasure.noisemaker`, `countermeasure.chaff` | decoys | Sonar, Effects |
 | `effect.<class>` | one-shots and effect loops: explosions, guns, fires, splashes (`<class>` = the effect's class in the game's data, else its prefab) | Effects |
