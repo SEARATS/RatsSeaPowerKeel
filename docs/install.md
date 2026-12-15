@@ -22,11 +22,24 @@ Run the same Workshop executable with an argument to skip the window. From Power
 
 ```powershell
 .\KeelSetup.exe status | Out-Host
+.\KeelSetup.exe install --dry-run | Out-Host
 .\KeelSetup.exe install --game-dir 'D:\SteamLibrary\steamapps\common\Sea Power' | Out-Host
 .\KeelSetup.exe restore | Out-Host
+.\KeelSetup.exe install --yes | Out-Host
+.\KeelSetup.exe restore --force | Out-Host
 ```
 
-Each command searches the Steam libraries unless you pass `--game-dir`. Close the game before install or restore. Status only reads the installation. Exit codes are 0 for success, 1 for a setup error and 2 for invalid arguments. Use `--help` for the syntax.
+Each command searches the Steam libraries unless you pass `--game-dir`. Close the game before install or restore. Status only reads the installation.
+
+Install and restore show the game folder and planned changes before downloading or writing anything. Enter `y` or `yes` to proceed. Any other answer, including Enter or closed input, cancels. For scripts, pass `--yes` or its alias `--force` to skip the question. Both still show the plan and enforce the usual safety checks.
+
+Use `--dry-run` with install or restore to print the plan without prompting, downloading or writing files. Choose only one of `--dry-run`, `--yes` and `--force`.
+
+Setup saves pre-existing starter and patcher DLLs beside the originals with a `.keel-backup` suffix. Reinstalling keeps the first backup. Keep these files and `keel-setup.txt` until you restore using this version of setup. Older versions cannot restore those backups.
+
+Status checks for the BepInEx files and reads the assembly names of the starter and takeover patcher. An incomplete installation still returns 0 if the status check succeeds. Check `Installation complete` in the output. This check does not start the game or verify runtime compatibility.
+
+Exit codes are 0 for success, 1 for a setup error, 2 for invalid arguments and 3 for cancellation. Use `--help` for the syntax.
 
 ## By hand (no setup program)
 
