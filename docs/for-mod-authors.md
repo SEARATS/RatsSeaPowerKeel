@@ -237,6 +237,14 @@ build (the same check as `modtool compat`):
 
 Players can switch to `Strict` (any missing use or patch target keeps the DLL out) or `Off` in `BepInEx\config\dev.sewerlabs.seapowerkeel.cfg`.
 
+## Sound: Keel Sound
+
+- **Every sound of the game by name, for every mod**: observe ship, aircraft and weapon loops, effects, voice lines, radio,
+  music and interface sounds, react to game events (alerts, missiles inbound, hits, fire, flooding), add a bus with its own
+  slider, load and play clips; replace, mute, shape, layer or take over the game's own sounds; speak lines on one shared
+  speech net. Reference `SeaPowerKeel.Sound.dll` from Keel's folder: [sound.md](sound.md)
+- Several sound mods then work side by side, and a game update that moves a sound is fixed once in Keel
+
 ## Errors
 
 Keel's next release adds optional runtime diagnostic scopes (on `main` now):
