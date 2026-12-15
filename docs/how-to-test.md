@@ -15,6 +15,8 @@ Follow that file; this one adds Keel's own part. Build commands and the layout: 
 
 ## 2. Offline checks (no game, every time, all green before a game start)
 
+For the setup CLI, run `./tools/test-setup-cli.ps1 -SetupExe <packaged-KeelSetup.exe>` on Windows with the game closed. This uses the packaged starter and patcher in a temporary game folder. It checks prompts, dry runs, status, repeat installs and byte-for-byte restore of manual installations.
+
 ```
 dotnet build src/SeaPowerKeel/SeaPowerKeel.csproj -c Release
 dotnet test tests/SeaPowerKeel.Tests -c Release            # tools/run-tests.ps1: the same without game files
