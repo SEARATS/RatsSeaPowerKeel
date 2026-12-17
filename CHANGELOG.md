@@ -4,6 +4,9 @@
 
 ### For players
 
+- KeelSetup supports install, status and restore commands. Install and restore preview changes and ask for confirmation. Use `--yes` or `--force` for unattended setup or `--dry-run` to preview only.
+- Setup preserves existing starter and patcher DLLs for restore. Status reports the takeover patcher and whether installation is complete.
+
 ### For mod authors
 
 ### Under the hood
