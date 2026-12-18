@@ -51,7 +51,7 @@ Who we start with (partners, wanted modders): [partner-mods.md](partner-mods.md)
   running on a new build with modified copies of their DLLs; only with the player's Trust, every copy checked by Keel, a caution
   box while modified copies run, authors can opt out (`Keel.NoCompatPack`). In review: PR #35 by SEST-DEV; how it fits: [diagrams](diagrams.md)
 
-  ![Keel as the interface: adapters at every call, the compat pack slot before loading](pictures/keel-interface.png)
+  ![Keel as the interface: adapters at every call, the compat pack slot before loading](https://raw.githubusercontent.com/SEARATS/sp-media/main/RatsSeaPowerKeel/docs/community/pictures/keel-interface.png)
 
 - [ ] One shared settings page for all mods in the game's Options ; agm-114's settings and UI prototypes from his own mod are the starting point
 - [ ] Shared UI bar and hotkey manager 

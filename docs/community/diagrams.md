@@ -13,7 +13,7 @@
 
 ## Component: where Keel sits
 
-![Keel as the interface between mods and Sea Power](pictures/keel-interface.png)
+![Keel as the interface between mods and Sea Power](https://raw.githubusercontent.com/SEARATS/sp-media/main/RatsSeaPowerKeel/docs/community/pictures/keel-interface.png)
 
 ```mermaid
 ---
