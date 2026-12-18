@@ -1,5 +1,7 @@
 # YouTube uploads (channel @SewerRatte)
 
+Thumbnails: [SEARATS/sp-media](https://github.com/SEARATS/sp-media/tree/main/RatsSeaPowerKeel/workshop/video)
+
 ## 1. keel-install-clean.mp4
 
 - Private since 2026-11-28 (replaced by 4 and 5) · was https://youtu.be/m66tiCyWSNw · thumbnail `thumb-install.jpg`
